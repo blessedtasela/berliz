@@ -5,7 +5,7 @@ import { Observable } from 'rxjs/internal/Observable';
 import { environment } from 'src/environments/environment';
 import { ProfileVisibility, PublicDirectoryEntry, PublicUserProfile, SidebarDisplay, Users } from '../models/users.interface';
 import { AuthResponse } from '../models/Auth.interface';
-import { ApiResponse } from '../models/Api.interface';
+import { ApiResponse, PagedResponse } from '../models/Api.interface';
 import { AuthRedirectService } from './auth-redirect.service';
 import { EmailNotificationPreferences } from '../state/user-profile/user-profile.actions';
 import { logoutUser } from '../state/user/user.actions';
@@ -339,6 +339,20 @@ export class UserService {
   getAllUsers(): Observable<ApiResponse<Users[]>> {
     return this.httpClient.get<ApiResponse<Users[]>>(
       this.url + "/user/getAllUsers"
+    );
+  }
+
+  /** GN-117: paginated/sorted counterpart for the admin table's default (no active search) view
+   *  -- getAllUsers() stays as the full-table fetch the search box falls back to while a query is
+   *  active. `sort` is one of "date" (default), "name", "email", "id"; `dir` ("asc"|"desc")
+   *  optionally overrides that field's own default direction. */
+  getAllUsersPaged(page: number, size: number, sort?: string, dir?: string): Observable<ApiResponse<PagedResponse<Users>>> {
+    let params = new HttpParams().set('page', page).set('size', size);
+    if (sort) params = params.set('sort', sort);
+    if (dir) params = params.set('dir', dir);
+    return this.httpClient.get<ApiResponse<PagedResponse<Users>>>(
+      this.url + "/user/getAllUsersPaged",
+      { params }
     );
   }
 

@@ -5,10 +5,12 @@ import { Store } from '@ngrx/store';
 import { Subscription } from 'rxjs';
 import { Users } from 'src/app/models/users.interface';
 import { RxStompService } from 'src/app/services/rx-stomp.service';
+import { UserService } from 'src/app/services/user.service';
 import { selectUsers, selectUsersLoading } from 'src/app/state/user/user.selector';
 import { loadAllUsers, loadUsersFailure, loadUsersSuccess } from 'src/app/state/user/user.actions';
 import { watchLoadError } from 'src/app/shared/load-error/load-error-tracker';
 import { AdminSearchField } from 'src/app/shared/admin-search/admin-search-field.interface';
+import { genericError } from 'src/validators/form-validators.module';
 
 @Component({
     selector: 'app-user',
@@ -33,6 +35,23 @@ export class UsersComponent implements OnDestroy {
   /** ?userId=<id> from search -- passed through to UserListComponent, which opens that user's details modal once it has loaded. */
   deepLinkUserId: number | null = null;
 
+  /** GN-117: real server-side pagination for the default (no search, no deep link) browse view.
+   *  `usersData`/`totalUsers` above stay exactly as the full-list search-fallback they were. */
+  pagedUsers: Users[] = [];
+  pagedTotalElements = 0;
+  pagedTotalPages = 0;
+  pagedPage = 0;
+  pagedPageSize = 25;
+  pagedSort = 'date';
+  pagedLoading = false;
+  pagedLoadError: string | null = null;
+
+  /** True whenever the full unpaginated list (not a single page) must drive the table --
+   *  active search, or a `?userId=` deep link that could point at a row outside page 1. */
+  get useFullList(): boolean {
+    return this.hasActiveQuery || !!this.deepLinkUserId;
+  }
+
   readonly selectUsers = selectUsers;
   readonly userSearchFields: AdminSearchField<Users>[] = [
     { value: 'email', label: 'Email', accessor: u => u.email },
@@ -45,11 +64,53 @@ export class UsersComponent implements OnDestroy {
   constructor(private store: Store,
     private route: ActivatedRoute,
     private actions$: Actions,
-    private rxStompService: RxStompService) {
+    private rxStompService: RxStompService,
+    private userService: UserService) {
   }
 
   retryLoad(): void {
     this.store.dispatch(loadAllUsers());
+  }
+
+  retryPagedLoad(): void {
+    this.fetchPagedUsers();
+  }
+
+  fetchPagedUsers(): void {
+    this.pagedLoading = true;
+    this.pagedLoadError = null;
+    this.userService.getAllUsersPaged(this.pagedPage, this.pagedPageSize, this.pagedSort).subscribe({
+      next: (res) => {
+        this.pagedLoading = false;
+        this.pagedUsers = res.data.content;
+        this.pagedTotalElements = res.data.totalElements;
+        this.pagedTotalPages = res.data.totalPages;
+      },
+      error: (error) => {
+        this.pagedLoading = false;
+        this.pagedLoadError = error?.error?.message || genericError;
+      }
+    });
+  }
+
+  onPageChange(page: number): void {
+    this.pagedPage = page;
+    this.fetchPagedUsers();
+  }
+
+  onPageSizeChange(size: number): void {
+    this.pagedPageSize = size;
+    this.pagedPage = 0;
+    this.fetchPagedUsers();
+  }
+
+  /** GN-117: UserListComponent's own edit actions (status/role/email/photo/delete) only
+   *  re-sync ITS local copy from the full store -- that doesn't touch our separately-fetched
+   *  `pagedUsers` page, so re-fetch the current page here whenever we're the one showing it. */
+  onUserListChanged(): void {
+    if (!this.useFullList) {
+      this.fetchPagedUsers();
+    }
   }
 
   ngOnDestroy(): void {
@@ -65,6 +126,7 @@ export class UsersComponent implements OnDestroy {
     this.loadingSub = this.store.select(selectUsersLoading).subscribe(l => this.loading = l);
     this.store.dispatch(loadAllUsers());
     this.handleEmitEvent()
+    this.fetchPagedUsers();
     // this.userStateService.allUsersData$.subscribe((cachedData) => {
     //   if (!cachedData) {
     //     this.handleEmitEvent()
@@ -101,7 +163,14 @@ export class UsersComponent implements OnDestroy {
   }
 
   onQueryActive(active: boolean): void {
+    const wasActive = this.hasActiveQuery;
     this.hasActiveQuery = active;
+    // Search just cleared -- the paged view is about to take back over, so start it fresh at page 0
+    // rather than showing whatever page it was last left on, possibly minutes/entities ago.
+    if (wasActive && !active && !this.deepLinkUserId) {
+      this.pagedPage = 0;
+      this.fetchPagedUsers();
+    }
   }
 
   watchGetUserFromMap() {

@@ -14,6 +14,7 @@ import { UserListComponent } from './user-list/user-list.component';
 import { UsersComponent } from './users/users.component';
 import { ImageCropperModule } from 'ngx-image-cropper';
 import { AdminSearchModule } from 'src/app/shared/admin-search/admin-search.module';
+import { AdminPaginationModule } from 'src/app/shared/admin-pagination/admin-pagination.module';
 import { ClickablePhotoDirective } from 'src/app/shared/photo-lightbox/clickable-photo.directive';
 import { SharedModule } from 'src/app/shared/shared.module';
 import { UserHoverCardComponent } from 'src/app/shared/user-hover-card/user-hover-card.component';
@@ -47,6 +48,7 @@ import { PageHeaderComponent } from 'src/app/shared/page-header/page-header.comp
     NavbarModule,
     ImageCropperModule,
     AdminSearchModule,
+    AdminPaginationModule,
     RouterModule.forChild([{ path: '', component: UsersComponent }])
   ]
 })

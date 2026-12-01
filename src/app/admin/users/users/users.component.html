@@ -13,6 +13,23 @@
   <i-feather name="loader" class="text-gray-300 dark:text-gray-600 animate-spin" style="width:24px;height:24px;"></i-feather>
 </div>
 <ng-container *ngIf="usersData.length > 0 || (!loading && !loadError)">
-<app-user-header [usersData]="usersData" [totalUsers]="totalUsers" [usersLength]="usersLength"></app-user-header>
-<app-user-list [usersData]="usersData" [deepLinkUserId]="deepLinkUserId" [hasActiveQuery]="hasActiveQuery"></app-user-list>
+  <!-- GN-117: active search, or a ?userId= deep link that might point outside page 1 -- fall back
+       to the full unpaginated list exactly as before pagination existed. Otherwise, the default
+       browse view: one page at a time from the server. -->
+  <ng-container *ngIf="useFullList; else pagedView">
+    <app-user-header [usersData]="usersData" [totalUsers]="totalUsers" [usersLength]="usersLength"></app-user-header>
+    <app-user-list [usersData]="usersData" [deepLinkUserId]="deepLinkUserId" [hasActiveQuery]="hasActiveQuery" (dataChanged)="onUserListChanged()"></app-user-list>
+  </ng-container>
+  <ng-template #pagedView>
+    <app-load-error *ngIf="!pagedLoading && pagedLoadError && pagedUsers.length === 0" title="Couldn't load users" [message]="pagedLoadError" (retry)="retryPagedLoad()"></app-load-error>
+    <div *ngIf="pagedLoading && pagedUsers.length === 0" class="flex items-center justify-center py-10" data-testid="users-paged-loading">
+      <i-feather name="loader" class="text-gray-300 dark:text-gray-600 animate-spin" style="width:24px;height:24px;"></i-feather>
+    </div>
+    <ng-container *ngIf="pagedUsers.length > 0 || (!pagedLoading && !pagedLoadError)">
+      <app-user-header [usersData]="pagedUsers" [totalUsers]="pagedTotalElements" [usersLength]="pagedUsers.length"></app-user-header>
+      <app-user-list [usersData]="pagedUsers" [deepLinkUserId]="deepLinkUserId" [hasActiveQuery]="hasActiveQuery" (dataChanged)="onUserListChanged()"></app-user-list>
+      <app-admin-pagination [page]="pagedPage" [totalPages]="pagedTotalPages" [totalElements]="pagedTotalElements" [pageSize]="pagedPageSize" [loading]="pagedLoading"
+        (pageChange)="onPageChange($event)" (pageSizeChange)="onPageSizeChange($event)"></app-admin-pagination>
+    </ng-container>
+  </ng-template>
 </ng-container>

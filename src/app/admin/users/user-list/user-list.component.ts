@@ -1,5 +1,5 @@
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Component, Input, OnChanges, DestroyRef, inject } from '@angular/core';
+import { Component, Input, Output, EventEmitter, OnChanges, DestroyRef, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { MatDialog, MatDialogConfig } from '@angular/material/dialog';
 import { NgxUiLoaderService } from 'ngx-ui-loader';
@@ -31,6 +31,11 @@ export class UserListComponent implements OnChanges {
   @Input() deepLinkUserId: number | null = null;
   /** GN-125: true while the search box has a non-blank query -- changes the empty-state text. */
   @Input() hasActiveQuery = false;
+  /** GN-117: fires whenever this component's own edit actions change a row, so the
+   *  parent can re-fetch the current paginated page when in paged (non-search) mode --
+   *  `handleEmitEvent()` below only re-syncs this component's OWN local copy from the
+   *  full store, which doesn't help the parent's separately-fetched `pagedUsers` page. */
+  @Output() dataChanged = new EventEmitter<void>();
   private deepLinkHandled = false;
   responseMessage: any;
   showFullData: boolean = false;
@@ -120,6 +125,7 @@ export class UserListComponent implements OnChanges {
         const childComponentInstance = dialogRef.componentInstance as AdminUpdateUserModalComponent;
         childComponentInstance.onUpdateUserEmit.subscribe(() => {
           this.handleEmitEvent();
+          this.dataChanged.emit();
         });
         dialogRef.afterClosed().subscribe(result => {
           if (result) {
@@ -149,6 +155,7 @@ export class UserListComponent implements OnChanges {
         const childComponentInstance = dialogRef.componentInstance as AdminUpdateUserRoleModalComponent;
         childComponentInstance.onUpdateUserRole.subscribe(() => {
           this.handleEmitEvent();
+          this.dataChanged.emit();
         });
         dialogRef.afterClosed().subscribe(result => {
           if (result) {
@@ -211,6 +218,7 @@ export class UserListComponent implements OnChanges {
           this.snackbarService.openSnackBar(this.responseMessage, "");
           this.showCropper = false;
           this.handleEmitEvent()
+          this.dataChanged.emit();
         }, (error: any) => {
           this.ngxService.stop();
           console.error("error");
@@ -243,6 +251,7 @@ export class UserListComponent implements OnChanges {
             this.snackbarService.openSnackBar(this.responseMessage, "");
             dialogRef.close('Profile photo removed succesfully')
             this.handleEmitEvent()
+            this.dataChanged.emit();
           }, (error: any) => {
             this.ngxService.stop();
             console.error("error");
@@ -277,6 +286,7 @@ export class UserListComponent implements OnChanges {
           this.responseMessage = response.message;
           this.snackbarService.openSnackBar(this.responseMessage, '');
           this.handleEmitEvent();
+          this.dataChanged.emit();
         }, (error) => {
           this.ngxService.stop();
           this.snackbarService.openSnackBar(error, 'error');
@@ -348,6 +358,7 @@ export class UserListComponent implements OnChanges {
           this.responseMessage = response.message;
           this.snackbarService.openSnackBar(this.responseMessage, '');
           this.handleEmitEvent();
+          this.dataChanged.emit();
         }, (error) => {
           this.ngxService.stop();
           this.snackbarService.openSnackBar(error, 'error');
@@ -375,6 +386,7 @@ export class UserListComponent implements OnChanges {
     const childComponentInstance = dialogRef.componentInstance as UpdateEmailModalComponent;
     childComponentInstance.onUpdateEMail.subscribe(() => {
       this.handleEmitEvent();
+      this.dataChanged.emit();
     });
     dialogRef.afterClosed().subscribe(result => {
       if (result) {
