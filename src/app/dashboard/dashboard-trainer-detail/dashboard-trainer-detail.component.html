@@ -152,6 +152,23 @@
         </div>
     </div>
 
+    <!-- Featured photos: same data the public profile shows (PF-40), just missing here before this fix -->
+    <div *ngIf="trainerFeaturedPhotos.length > 0" class="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-5 flex flex-col gap-3">
+        <div class="flex items-center justify-between gap-3">
+            <h2 class="text-sm font-bold text-gray-900 dark:text-gray-100">Featured photos</h2>
+            <button type="button" (click)="scrollToPhotoAlbum()" class="shrink-0 text-[11px] font-semibold text-gray-400 dark:text-gray-500 hover:text-red-600 transition flex items-center gap-1">
+                View all photos
+                <i-feather name="arrow-right" style="width:11px;height:11px;"></i-feather>
+            </button>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div *ngFor="let featured of trainerFeaturedPhotos" class="aspect-square rounded-xl overflow-hidden border border-gray-200 dark:border-gray-700">
+                <img alt="" [src]="resolveStrapiUrl(featured.photo?.photoUrl)" loading="lazy" class="w-full h-full object-cover object-top"
+                    data-fallback-src="assets/avatar.png" />
+            </div>
+        </div>
+    </div>
+
     <!-- Pricing -->
     <div *ngIf="trainerPricing" class="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-5 flex flex-col gap-3">
         <div class="flex flex-col gap-0.5">
@@ -172,10 +189,22 @@
                 <span class="text-lg font-extrabold text-gray-900 dark:text-gray-100">${{ trainerPricing.pricePersonal }}</span>
             </div>
         </div>
+        <!-- Commitment discounts -- same fields the public profile's pricing card shows -->
+        <div *ngIf="pricingDiscounts.length > 0" class="pt-3 mt-1 border-t border-gray-200 dark:border-gray-800 flex flex-col gap-2">
+            <span class="text-[10px] uppercase tracking-wide text-gray-400 dark:text-gray-500 font-semibold">Commitment discounts</span>
+            <div class="flex flex-wrap gap-2">
+                <span *ngFor="let discount of pricingDiscounts" class="text-[11px] font-semibold text-gray-600 dark:text-gray-300 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700
+                             px-3 py-1.5 rounded-full flex items-center gap-1.5">
+                    <i-feather name="award" style="width:11px;height:11px;" class="text-red-600"></i-feather>
+                    {{ discount.label }}
+                    <span class="text-red-600">−{{ discount.value }}%</span>
+                </span>
+            </div>
+        </div>
     </div>
 
     <!-- Photo album -->
-    <div *ngIf="(trainerPhotoAlbum?.photos?.length || 0) > 0" class="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-5 flex flex-col gap-3">
+    <div id="photo-album" *ngIf="(trainerPhotoAlbum?.photos?.length || 0) > 0" class="scroll-mt-24 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-5 flex flex-col gap-3">
         <h2 class="text-sm font-bold text-gray-900 dark:text-gray-100">Photos</h2>
         <p *ngIf="trainerPhotoAlbum?.comment" class="text-xs text-gray-500 dark:text-gray-400 leading-relaxed whitespace-pre-line break-words">{{ trainerPhotoAlbum?.comment }}</p>
         <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">

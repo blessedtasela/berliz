@@ -101,4 +101,18 @@ export class DashboardTrainerDetailComponent extends TrainersDetailsComponent {
     }
   }
 
+  /** Commitment discounts -- same fields app-trainer-pricing-card (the public profile's
+   *  equivalent section) reads, just missing here before this fix. */
+  get pricingDiscounts(): { label: string; value: string }[] {
+    const p = this.trainerPricing;
+    if (!p) return [];
+    return [
+      { label: '3 months', value: p.discount3Months },
+      { label: '6 months', value: p.discount6Months },
+      { label: '9 months', value: p.discount9Months },
+      { label: '12 months', value: p.discount12Months },
+      { label: '2 programs', value: p.discount2Programs }
+    ].filter(d => !!d.value && Number(d.value) > 0);
+  }
+
 }
