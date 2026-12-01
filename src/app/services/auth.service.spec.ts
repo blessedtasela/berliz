@@ -1,6 +1,4 @@
 import { TestBed } from '@angular/core/testing';
-import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
-import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 
 import { AuthService } from './auth.service';
@@ -10,161 +8,120 @@ import { logoutUser } from '../state/user/user.actions';
 describe('AuthService', () => {
   let service: AuthService;
   let store: MockStore;
-  let httpMock: HttpTestingController;
   let authRedirect: jasmine.SpyObj<AuthRedirectService>;
-
-  const user = (overrides: Partial<{ id: number; email: string; role: string; superAdmin: boolean }> = {}) => ({
-    id: 1, email: 'a@b.co', role: 'user', ...overrides,
-  });
 
   beforeEach(() => {
     authRedirect = jasmine.createSpyObj('AuthRedirectService', ['goToLogin']);
     TestBed.configureTestingModule({
       providers: [
         provideMockStore(),
-        provideHttpClient(withInterceptorsFromDi()),
-        provideHttpClientTesting(),
         { provide: AuthRedirectService, useValue: authRedirect },
       ],
     });
     service = TestBed.inject(AuthService);
     store = TestBed.inject(MockStore);
-    httpMock = TestBed.inject(HttpTestingController);
-    localStorage.clear();
-  });
-
-  afterEach(() => {
-    httpMock.verify();
-    localStorage.clear();
   });
 
   it('should be created', () => {
     expect(service).toBeTruthy();
   });
 
-  describe('cacheSession / identity getters', () => {
-    it('caches id/email/role from the user object the backend returns at login/refresh time', () => {
-      service.cacheSession(user({ id: 7, email: 'trainer@example.com', role: 'trainer' }));
-
-      expect(service.getCurrentUserId()).toBe(7);
-      expect(service.getCurrentUserEmail()).toBe('trainer@example.com');
-      expect(service.getCurrentUserRole()).toBe('trainer');
-      expect(service.isTrainer()).toBeTrue();
-      expect(service.isAdmin()).toBeFalse();
-    });
-
-    it('caches the superAdmin flag, replacing what used to be decoded off the JWT', () => {
-      service.cacheSession(user({ role: 'admin', superAdmin: true }));
-      expect(service.isSuperAdmin()).toBeTrue();
-    });
-
-    it('is nothing at all with no cached session', () => {
-      expect(service.getCurrentUserId()).toBeNull();
-      expect(service.getCurrentUserEmail()).toBeNull();
-      expect(service.getCurrentUserRole()).toBeNull();
-      expect(service.isSuperAdmin()).toBeFalse();
-    });
-
-    it('a null/undefined user is a no-op, never throws', () => {
-      expect(() => service.cacheSession(null)).not.toThrow();
-      expect(() => service.cacheSession(undefined)).not.toThrow();
-      expect(service.hasSession()).toBeFalse();
-    });
-  });
-
   // GN-59: route guards must not hard-log-out a session whose access token merely
   // *looks* expired by this device's own clock -- the refresh token (and the
   // actual session) is still alive; see AuthService#hasSession's own doc comment.
-  describe('hasSession / isAuthenticated', () => {
-    it('hasSession is true whenever a profile is cached, even one whose guessed expiry has already passed', () => {
-      service.cacheSession(user());
+  describe('hasSession', () => {
+    it('is true whenever a token is present, even one whose exp has already passed locally', () => {
+      spyOn(service, 'getToken').and.returnValue('some.jwt.token');
       spyOn(service, 'isAuthenticated').and.returnValue(false);
 
       expect(service.hasSession()).toBeTrue();
     });
 
-    it('hasSession is false with nothing cached', () => {
+    it('is false with no token at all', () => {
+      spyOn(service, 'getToken').and.returnValue(null);
+
       expect(service.hasSession()).toBeFalse();
-    });
-
-    it('isAuthenticated is true right after caching (within the 1-hour guessed lifetime)', () => {
-      service.cacheSession(user());
-      expect(service.isAuthenticated()).toBeTrue();
-    });
-
-    it('isAuthenticated is false once the guessed expiry has passed', () => {
-      service.cacheSession(user());
-      // Backdate the cached expiry directly, rather than mocking Date.now() -- simpler and
-      // avoids fighting zone.js's own timer patching under Jasmine's clock mock.
-      const stored = JSON.parse(localStorage.getItem('session_profile')!);
-      stored.expiresAt = Date.now() - 1000;
-      localStorage.setItem('session_profile', JSON.stringify(stored));
-
-      expect(service.isAuthenticated()).toBeFalse();
-      expect(service.hasSession()).toBeTrue(); // still a session -- just a refresh TRIGGER, not a logout
     });
   });
 
   // GN-49: the InactivityService logout path only cleared tokens, never the NgRx user state.
   describe('logout', () => {
-    it('tells the server to end the session, clears the cached profile, dispatches logoutUser(), and redirects to login', () => {
-      service.cacheSession(user());
+    it('clears tokens, dispatches logoutUser() to reset the NgRx user state, and redirects to login', () => {
+      spyOn(service, 'clearTokens');
       const dispatchSpy = spyOn(store, 'dispatch');
 
       service.logout();
 
-      httpMock.expectOne(req => req.url.endsWith('/user/logout')).flush({});
-      expect(service.hasSession()).toBeFalse();
+      expect(service.clearTokens).toHaveBeenCalled();
       expect(dispatchSpy).toHaveBeenCalledWith(logoutUser());
-      expect(authRedirect.goToLogin).toHaveBeenCalled();
-    });
-
-    it('still signs out locally even if the server call fails -- a dead backend must never trap someone in a logged-in UI', () => {
-      service.cacheSession(user());
-
-      service.logout();
-
-      httpMock.expectOne(req => req.url.endsWith('/user/logout')).flush('down', { status: 500, statusText: 'Server Error' });
-      expect(service.hasSession()).toBeFalse();
       expect(authRedirect.goToLogin).toHaveBeenCalled();
     });
   });
 
-  // GN-78: super-admin impersonation. The real token swap happens server-side now (HttpOnly
-  // cookies) -- this only tracks the local flag and the impersonated user's cached profile.
+  // GN-78: super-admin impersonation -- stash the admin's own tokens, swap in the target's, and
+  // be able to cleanly restore them.
   describe('impersonation', () => {
-    it('is not impersonating by default', () => {
+    afterEach(() => {
+      ['token', 'refresh_token', 'impersonator_token', 'impersonator_refresh_token'].forEach(k => localStorage.removeItem(k));
+    });
+
+    it('is not impersonating with no stashed admin token', () => {
       expect(service.isImpersonating()).toBeFalse();
     });
 
-    it('startImpersonation raises the flag and caches the impersonated user', () => {
-      service.cacheSession(user({ email: 'admin@example.com', role: 'admin' }));
+    it('startImpersonation stashes the current session and swaps in the target tokens', () => {
+      localStorage.setItem('token', 'admin-access');
+      localStorage.setItem('refresh_token', 'admin-refresh');
 
-      service.startImpersonation(user({ id: 42, email: 'target@example.com', role: 'trainer' }));
+      service.startImpersonation('target-access', 'target-refresh');
 
       expect(service.isImpersonating()).toBeTrue();
-      expect(service.getCurrentUserEmail()).toBe('target@example.com');
-      expect(service.getCurrentUserRole()).toBe('trainer');
+      expect(localStorage.getItem('token')).toBe('target-access');
+      expect(localStorage.getItem('refresh_token')).toBe('target-refresh');
+      expect(localStorage.getItem('impersonator_token')).toBe('admin-access');
+      expect(localStorage.getItem('impersonator_refresh_token')).toBe('admin-refresh');
     });
 
-    it('endImpersonation clears the flag and reports it was active', () => {
-      service.startImpersonation(user());
+    it('starting a second impersonation keeps the ORIGINAL admin tokens stashed, not the first target\'s', () => {
+      localStorage.setItem('token', 'admin-access');
+      localStorage.setItem('refresh_token', 'admin-refresh');
+      service.startImpersonation('first-target-access', 'first-target-refresh');
 
-      const wasImpersonating = service.endImpersonation();
+      service.startImpersonation('second-target-access', 'second-target-refresh');
 
-      expect(wasImpersonating).toBeTrue();
+      expect(localStorage.getItem('token')).toBe('second-target-access');
+      expect(localStorage.getItem('impersonator_token')).toBe('admin-access');
+      expect(localStorage.getItem('impersonator_refresh_token')).toBe('admin-refresh');
+    });
+
+    it('stopImpersonation restores the admin session and clears the stash', () => {
+      localStorage.setItem('token', 'admin-access');
+      localStorage.setItem('refresh_token', 'admin-refresh');
+      service.startImpersonation('target-access', 'target-refresh');
+
+      const restored = service.stopImpersonation();
+
+      expect(restored).toBeTrue();
+      expect(localStorage.getItem('token')).toBe('admin-access');
+      expect(localStorage.getItem('refresh_token')).toBe('admin-refresh');
+      expect(localStorage.getItem('impersonator_token')).toBeNull();
+      expect(localStorage.getItem('impersonator_refresh_token')).toBeNull();
       expect(service.isImpersonating()).toBeFalse();
     });
 
-    it('endImpersonation is a no-op (returns false) when nothing is being impersonated', () => {
-      expect(service.endImpersonation()).toBeFalse();
+    it('stopImpersonation is a no-op when nothing is being impersonated', () => {
+      expect(service.stopImpersonation()).toBeFalse();
     });
 
-    it('clearTokens also drops the impersonation flag, so a later unrelated login never misreports as impersonating', () => {
-      service.startImpersonation(user());
+    it('clearTokens also drops any stashed impersonator tokens, so a later unrelated login never misreports as impersonating', () => {
+      localStorage.setItem('token', 'admin-access');
+      localStorage.setItem('refresh_token', 'admin-refresh');
+      service.startImpersonation('target-access', 'target-refresh');
 
       service.clearTokens();
 
+      expect(localStorage.getItem('impersonator_token')).toBeNull();
+      expect(localStorage.getItem('impersonator_refresh_token')).toBeNull();
       expect(service.isImpersonating()).toBeFalse();
     });
   });

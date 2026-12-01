@@ -9,6 +9,7 @@ import { AuthService } from 'src/app/services/auth.service';
 import { genericError, passwordMatchValidator } from 'src/validators/form-validators.module';
 import { FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { NgxUiLoaderService } from 'ngx-ui-loader';
+import jwt_decode from 'jwt-decode';
 
 
 @Component({
@@ -46,7 +47,10 @@ export class UserDetailsModalComponent {
     private authService: AuthService,) {
     this.userData = this.data.userData;
     this.profilePhoto = this.data.photo;
-    this.isSuperAdmin = this.authService.isSuperAdmin();
+    try {
+      const token = localStorage.getItem('token');
+      this.isSuperAdmin = !!token && (jwt_decode(token) as any)?.superAdmin === true;
+    } catch { this.isSuperAdmin = false; }
   }
 
   /** One line per signal that fired, for display under the risk badge. */
@@ -71,14 +75,13 @@ export class UserDetailsModalComponent {
     this.impersonating = true;
     this.userService.impersonate(this.userData.id).subscribe({
       next: (res: any) => {
-        // A successful web impersonation has no accessToken in the body -- the token swap
-        // already happened server-side, in HttpOnly cookies (security hardening, Dec 2026).
-        if (!res?.success) {
+        const auth = res?.data;
+        if (!auth?.accessToken) {
           this.impersonating = false;
           this.snackBarService.openSnackBar(res?.message || genericError, '');
           return;
         }
-        this.authService.startImpersonation(res?.data?.user);
+        this.authService.startImpersonation(auth.accessToken, auth.refreshToken);
         this.hardNavigateTo('/dashboard');
       },
       error: (error: any) => {

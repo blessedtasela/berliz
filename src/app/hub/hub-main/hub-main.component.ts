@@ -1,8 +1,8 @@
 import { Component, Input, OnDestroy, OnInit } from '@angular/core';
+import jwt_decode from "jwt-decode";
 import { NgxUiLoaderService } from 'ngx-ui-loader';
 import { Store } from '@ngrx/store';
 import { Subject, takeUntil } from 'rxjs';
-import { AuthService } from 'src/app/services/auth.service';
 import { SnackBarService } from 'src/app/services/snack-bar.service';
 import { loadDashboard } from 'src/app/state/dashboard/dashboard.actions';
 import { selectDashboardData, selectDashboardError, selectDashboardLoading } from 'src/app/state/dashboard/dashboard.selectors';
@@ -17,6 +17,8 @@ export class HubMainComponent implements OnInit, OnDestroy {
 
   @Input() data: any;
 
+  token = localStorage.getItem('token');
+  tokenPayload: any;
   userRole: string | null = null;
 
   /** True while /dashboard/details is in flight -- keeps the empty state from flashing before data arrives. */
@@ -29,10 +31,12 @@ export class HubMainComponent implements OnInit, OnDestroy {
   constructor(
     private loader: NgxUiLoaderService,
     private store: Store,
-    private snackbar: SnackBarService,
-    private authService: AuthService
+    private snackbar: SnackBarService
   ) {
-    this.userRole = this.authService.getCurrentUserRole();
+    if (this.token) {
+      this.tokenPayload = jwt_decode(this.token);
+      this.userRole = this.tokenPayload?.role || null;
+    }
   }
 
   ngOnInit(): void {

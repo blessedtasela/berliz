@@ -16,14 +16,6 @@ describe('myRxStompConfig', () => {
   });
 });
 
-/**
- * Security hardening (Dec 2026): the access token moved into an HttpOnly cookie, which this
- * module has no way to read or attach anymore -- connectHeaders is always {} now, and the
- * cookie reaches the WebSocket handshake automatically. What's left to test is the proactive
- * refresh: an about-to-be-stale session gets one chance to refresh via getUser() before the
- * handshake, so a signed-in tab reconnecting after a while doesn't connect anonymously for no
- * reason.
- */
 describe('prepareConnect', () => {
   let auth: jasmine.SpyObj<AuthService>;
   let users: jasmine.SpyObj<UserService>;
@@ -31,7 +23,7 @@ describe('prepareConnect', () => {
   let injector: Injector;
 
   beforeEach(() => {
-    auth = jasmine.createSpyObj('AuthService', ['hasSession', 'isAuthenticated']);
+    auth = jasmine.createSpyObj('AuthService', ['getToken', 'isAuthenticated']);
     users = jasmine.createSpyObj('UserService', ['getUser']);
     users.getUser.and.returnValue(of({} as any));
     client = { stompClient: { connectHeaders: {} } };
@@ -45,43 +37,59 @@ describe('prepareConnect', () => {
 
   const run = () => prepareConnect(client as unknown as RxStomp, injector);
 
-  it('connects with a fresh session without any API call', async () => {
-    auth.hasSession.and.returnValue(true);
+  it('connects with a valid token without any API call', async () => {
+    auth.getToken.and.returnValue('valid');
     auth.isAuthenticated.and.returnValue(true);
 
     await run();
 
     expect(users.getUser).not.toHaveBeenCalled();
-    expect(client.stompClient.connectHeaders).toEqual({});
+    expect(client.stompClient.connectHeaders).toEqual({ Authorization: 'Bearer valid' });
   });
 
-  it('refreshes a stale-looking session first, before connecting', async () => {
-    auth.hasSession.and.returnValue(true);
+  it('refreshes an expired token first, then sends the new one', async () => {
+    auth.getToken.and.returnValue('expired');
     auth.isAuthenticated.and.returnValue(false);
+    users.getUser.and.callFake(() => {
+      auth.getToken.and.returnValue('fresh');
+      return of({} as any);
+    });
 
     await run();
 
     expect(users.getUser).toHaveBeenCalledTimes(1);
-    expect(client.stompClient.connectHeaders).toEqual({});
+    expect(client.stompClient.connectHeaders).toEqual({ Authorization: 'Bearer fresh' });
   });
 
   it('still connects, anonymously, when the refresh fails and the session was logged out', async () => {
-    auth.hasSession.and.returnValue(true);
+    auth.getToken.and.returnValue('expired');
     auth.isAuthenticated.and.returnValue(false);
-    users.getUser.and.returnValue(throwError(() => new Error('refresh failed')));
+    users.getUser.and.callFake(() => {
+      auth.getToken.and.returnValue(null);
+      return throwError(() => new Error('refresh failed'));
+    });
 
     await expectAsync(run()).toBeResolved();
 
     expect(client.stompClient.connectHeaders).toEqual({});
   });
 
-  it('makes no API call for a logged-out visitor', async () => {
-    auth.hasSession.and.returnValue(false);
+  it('makes no API call and sends no header for a logged-out visitor', async () => {
+    auth.getToken.and.returnValue(null);
     auth.isAuthenticated.and.returnValue(false);
 
     await run();
 
     expect(users.getUser).not.toHaveBeenCalled();
     expect(client.stompClient.connectHeaders).toEqual({});
+  });
+
+  it('treats a malformed token like an expired one', async () => {
+    auth.getToken.and.returnValue('undefined');
+    auth.isAuthenticated.and.returnValue(false);
+
+    await run();
+
+    expect(users.getUser).toHaveBeenCalledTimes(1);
   });
 });

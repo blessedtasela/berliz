@@ -34,17 +34,14 @@ export const myRxStompConfig: RxStompConfig & Pick<StompConfig, 'reconnectTimeMo
   // },
 };
 
-// Runs before every CONNECT attempt (first activation AND every auto-reconnect). The access
-// token used to be attached here as a native STOMP header, read fresh from localStorage each
-// time (never one read once at module-load time, which could be stale/empty if this module
-// loads before login, or never updated across a token refresh). Security hardening (Dec 2026)
-// moved the token into an HttpOnly cookie instead -- there's nothing left here to read or
-// attach; the cookie reaches the WebSocket handshake automatically (it's a real HTTP
-// request/response before the Upgrade, so the browser attaches matching cookies the same as
-// any other request to this origin, no opt-in needed). StompCookieHandshakeInterceptor on the
-// backend reads it there and is what lets StompAuthChannelInterceptor attach a Principal to the
-// session for private per-user delivery (convertAndSendToUser) — without it the socket connects
-// but stays anonymous, same as before this existed.
+// Runs before every CONNECT attempt (first activation AND every
+// auto-reconnect), so it always sends whatever token is currently in
+// localStorage rather than one read once at module-load time (which could
+// be stale/empty if this module loads before login, or never updated
+// across a token refresh). This is what lets the backend's
+// StompAuthChannelInterceptor attach a Principal to the session for
+// private per-user delivery (convertAndSendToUser) — without it the
+// socket connects but stays anonymous, same as before this existed.
 /**
  * Connecting with an expired token leaves the socket anonymous, so private messages stop arriving. An idle tab makes
  * no API calls to trigger a refresh, so make one here: any signed-in request that gets a 401 goes through
@@ -55,7 +52,7 @@ export async function prepareConnect(client: RxStomp, injector: Injector): Promi
   await Promise.resolve();
 
   const auth = injector.get(AuthService);
-  if (auth.hasSession() && !auth.isAuthenticated()) {
+  if (auth.getToken() && !auth.isAuthenticated()) {
     try {
       await firstValueFrom(injector.get(UserService).getUser());
     } catch {
@@ -63,5 +60,6 @@ export async function prepareConnect(client: RxStomp, injector: Injector): Promi
     }
   }
 
-  client.stompClient.connectHeaders = {};
+  const token = auth.getToken();
+  client.stompClient.connectHeaders = token ? { Authorization: `Bearer ${token}` } : {};
 }

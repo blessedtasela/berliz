@@ -26,10 +26,6 @@ export interface Users {
     email: string;
     role: string;
 
-    /** Security hardening (Dec 2026): see backend UserMapper#userResponseToDTO -- cache this
-     *  instead of decoding it off the (now HttpOnly) JWT's own "superAdmin" claim. */
-    superAdmin?: boolean;
-
     profilePhoto: any;
 
     likedCategories: Category[];

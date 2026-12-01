@@ -1,8 +1,8 @@
 import { Injectable } from '@angular/core';
 import { HttpRequest, HttpHandler, HttpEvent, HttpInterceptor, HttpErrorResponse } from '@angular/common/http';
 
-import { Observable, Subject, merge, throwError, TimeoutError } from 'rxjs';
-import { catchError, map, switchMap, take, timeout } from 'rxjs/operators';
+import { BehaviorSubject, Observable, Subject, merge, throwError, TimeoutError } from 'rxjs';
+import { catchError, filter, map, switchMap, take, timeout } from 'rxjs/operators';
 
 import { Router } from '@angular/router';
 import { UserService } from './user.service';
@@ -10,13 +10,12 @@ import { AuthService } from './auth.service';
 import { AuthRedirectService } from './auth-redirect.service';
 
 /**
- * Result of the single shared refresh attempt, as observed by the requests that were queued
- * behind it. Either the refresh succeeded (retry -- the new cookie is already on this browser's
- * jar by the time the retried request goes out, nothing to attach), or it failed (fail the
- * queued request too — never leave it hanging).
+ * Result of the single shared refresh attempt, as observed by the requests that
+ * were queued behind it. Either we got a fresh access token (retry with it), or
+ * the refresh failed (fail the queued request too — never leave it hanging).
  */
 type RefreshOutcome =
-  | { ok: true }
+  | { ok: true; token: string }
   | { ok: false; error: unknown };
 
 @Injectable()
@@ -29,11 +28,11 @@ export class AuthInterceptor implements HttpInterceptor {
   private refreshInProgress = false;
 
   /**
-   * Signals every request queued behind the in-flight refresh that it succeeded and they can
-   * retry now. Reset to a fresh (unemitted) subject at the start of each refresh cycle so that
-   * a queued request can never be released by a PREVIOUS cycle's signal.
+   * Carries the new access token to every request queued behind the in-flight
+   * refresh. Reset to `null` at the start of each refresh cycle so that a queued
+   * request can never be released with a stale token from a previous cycle.
    */
-  private refreshSucceeded$ = new Subject<void>();
+  private refreshedToken$ = new BehaviorSubject<string | null>(null);
 
   /** Carries a refresh failure to the queued requests so they don't hang forever. */
   private refreshFailed$ = new Subject<unknown>();
@@ -64,6 +63,12 @@ export class AuthInterceptor implements HttpInterceptor {
     ];
 
     return publicEndpoints.some(route => url.includes(route));
+  }
+
+  private withToken(request: HttpRequest<any>, token: string): HttpRequest<any> {
+    return request.clone({
+      setHeaders: { Authorization: `Bearer ${token}` }
+    });
   }
 
   /**
@@ -126,25 +131,23 @@ export class AuthInterceptor implements HttpInterceptor {
 
   intercept(request: HttpRequest<any>, next: HttpHandler): Observable<HttpEvent<any>> {
 
-    // No token to attach anymore -- the session cookie rides along on every request
-    // automatically (ClientMetaInterceptor sets withCredentials: true). Public requests, and
-    // anyone with no cached session at all, skip the 401-triggered-refresh machinery below:
-    // a public endpoint's own 401 is a real "you're not signed in", not a token that needs
-    // refreshing, and there's nothing to refresh toward without a session to begin with.
-    if (this.isPublicRequest(request.url) || !this.authService.hasSession()) {
+    const token = this.authService.getToken();
+
+    if (this.isPublicRequest(request.url) || !token) {
       return this.withTimeout(next.handle(request), request);
     }
 
-    return this.withTimeout(next.handle(request), request).pipe(
+    return this.withTimeout(next.handle(this.withToken(request, token)), request).pipe(
       catchError((error: HttpErrorResponse) => {
 
-        // 401 handling -- a request made with a cached session (see the `!hasSession()` check
-        // above) came back 401 only when the backend rejected it, for whatever reason (expired,
-        // malformed, bad signature, revoked). This used to only attempt a refresh when the error
-        // MESSAGE contained specific substrings like "jwt expired" -- fragile, and it silently
-        // broke whenever the backend's wording didn't happen to match (which, until a paired
-        // backend fix, was true for the single most common case: an ordinary expired access
-        // token). Always attempt a refresh instead; if the refresh token is itself invalid,
+        // 401 handling -- a request that carried a bearer token (we already know one was
+        // attached, see the `!token` check above) came back 401 only when the backend
+        // rejected it, for whatever reason (expired, malformed, bad signature, revoked).
+        // This used to only attempt a refresh when the error MESSAGE contained specific
+        // substrings like "jwt expired" -- fragile, and it silently broke whenever the
+        // backend's wording didn't happen to match (which, until a paired backend fix,
+        // was true for the single most common case: an ordinary expired access token).
+        // Always attempt a refresh instead; if the refresh token is itself invalid,
         // handleExpiredToken already logs the user out.
         if (error.status === 401) {
           return this.handleExpiredToken(request, next, error);
@@ -167,11 +170,13 @@ export class AuthInterceptor implements HttpInterceptor {
    * the access token expires several requests hit 401 within milliseconds of
    * each other. Without de-duplication each one would fire its own
    * `/user/refreshToken` call: the backend rotates the refresh token on every
-   * successful call, so the parallel calls would race to rotate past each other,
-   * and any call that loses the race fails -> hard logout, caused purely by timing.
+   * successful call, so the parallel calls race to overwrite `refresh_token` in
+   * localStorage, and any call that loses the race (or that runs against a token
+   * the server has already rotated past) fails -> hard logout, caused purely by
+   * timing.
    *
    * So: the FIRST 401 performs the refresh; every other 401 queues on
-   * `refreshSucceeded$` / `refreshFailed$` and is retried (or failed) with the
+   * `refreshedToken$` / `refreshFailed$` and is retried (or failed) with the
    * outcome of that single call.
    */
   private handleExpiredToken(
@@ -184,31 +189,47 @@ export class AuthInterceptor implements HttpInterceptor {
       return this.queueUntilRefreshResolves(request, next);
     }
 
-    // Unlike the old token-in-localStorage world, there's no way to peek at whether a refresh
-    // cookie exists (HttpOnly) before trying -- the backend is the only one who can say. Worst
-    // case for a dead/missing session: one extra, cheap round trip before forceLogout() below.
-    this.refreshInProgress = true;
+    const refreshToken = this.authService.getRefreshToken();
 
-    return this.userService.refreshToken({}).pipe(
+    if (!refreshToken) {
+      this.forceLogout();
+      return throwError(() => originalError);
+    }
+
+    // Open a new refresh cycle. Clearing the subject first is what guarantees a
+    // queued request can never be released with the token of a previous cycle.
+    this.refreshInProgress = true;
+    this.refreshedToken$.next(null);
+
+    return this.userService.refreshToken({ token: refreshToken }).pipe(
       switchMap(response => {
-        // The backend answers 200 with success:false when the refresh token is rejected (or
-        // missing), so a successful HTTP call is not by itself proof of a successful refresh.
-        if (!response?.success) {
+        const auth = response?.data;
+        const accessToken = auth?.accessToken;
+        const newRefreshToken = auth?.refreshToken;
+
+        // The backend answers 200 with null tokens + a message when the refresh
+        // token is rejected, so a successful HTTP call is not by itself proof of
+        // a successful refresh. Treat a missing access token as a failure rather
+        // than storing `undefined` and silently killing the session.
+        if (!accessToken) {
           return throwError(() => originalError);
         }
 
-        this.authService.cacheSession(response?.data?.user);
+        localStorage.setItem('token', accessToken);
+        if (newRefreshToken) {
+          localStorage.setItem('refresh_token', newRefreshToken);
+        }
 
-        // Release everyone queued behind this call before we retry our own request --
-        // the new cookie is already on this browser's jar by now, nothing to carry through.
+        // Release everyone queued behind this call before we retry our own
+        // request, so all of them go out with the same fresh token.
         this.refreshInProgress = false;
-        this.refreshSucceeded$.next();
+        this.refreshedToken$.next(accessToken);
 
-        return next.handle(request);
+        return next.handle(this.withToken(request, accessToken));
       }),
       catchError(refreshError => {
         // Unrecoverable: tell the queued requests so they fail fast instead of
-        // waiting on a refresh that will never arrive, and only then log out.
+        // waiting on a token that will never arrive, and only then log out.
         this.refreshInProgress = false;
         this.refreshFailed$.next(refreshError);
 
@@ -219,17 +240,19 @@ export class AuthInterceptor implements HttpInterceptor {
   }
 
   /**
-   * Park this request until the in-flight refresh resolves, then replay it. If the refresh
-   * fails instead, the request fails with that error — whichever of the two subjects speaks
-   * first wins, so a queued request always terminates.
+   * Park this request until the in-flight refresh resolves, then replay it with
+   * the new token. If the refresh fails instead, the request fails with that
+   * error — whichever of the two subjects speaks first wins, so a queued request
+   * always terminates.
    */
   private queueUntilRefreshResolves(
     request: HttpRequest<any>,
     next: HttpHandler
   ): Observable<HttpEvent<any>> {
 
-    const success$ = this.refreshSucceeded$.pipe(
-      map((): RefreshOutcome => ({ ok: true }))
+    const success$ = this.refreshedToken$.pipe(
+      filter((token): token is string => token !== null),
+      map((token): RefreshOutcome => ({ ok: true, token }))
     );
 
     const failure$ = this.refreshFailed$.pipe(
@@ -240,7 +263,7 @@ export class AuthInterceptor implements HttpInterceptor {
       take(1),
       switchMap(outcome =>
         outcome.ok
-          ? next.handle(request)
+          ? next.handle(this.withToken(request, outcome.token))
           : throwError(() => outcome.error)
       )
     );

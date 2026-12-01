@@ -1,8 +1,8 @@
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Component, Input, DestroyRef, inject } from '@angular/core';
 import { NgxUiLoaderService } from 'ngx-ui-loader';
+import jwt_decode from "jwt-decode";
 import { Store } from '@ngrx/store';
-import { AuthService } from 'src/app/services/auth.service';
 import { loadDashboard } from 'src/app/state/dashboard/dashboard.actions';
 import { selectDashboardData } from 'src/app/state/dashboard/dashboard.selectors';
 
@@ -17,13 +17,15 @@ export class DashboardActionComponent {
   @Input() data: any;
   responseMessage: any;
   showAllData: boolean = false;
+  token: any = localStorage.getItem('token')
+  tokenPayload: any
   userRole: any
 
   constructor(private ngxService: NgxUiLoaderService,
-   private store: Store,
-   private authService: AuthService
+   private store: Store
 ) {
-    this.userRole = this.authService.getCurrentUserRole();
+    this.tokenPayload = jwt_decode(this.token);
+    this.userRole = this.tokenPayload?.role
   }
 
   ngOnInit(): void {

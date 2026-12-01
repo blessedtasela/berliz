@@ -7,7 +7,6 @@ import { ProfileVisibility, PublicDirectoryEntry, PublicUserProfile, SidebarDisp
 import { AuthResponse } from '../models/Auth.interface';
 import { ApiResponse } from '../models/Api.interface';
 import { AuthRedirectService } from './auth-redirect.service';
-import { AuthService } from './auth.service';
 import { EmailNotificationPreferences } from '../state/user-profile/user-profile.actions';
 import { logoutUser } from '../state/user/user.actions';
 
@@ -21,7 +20,6 @@ export class UserService {
 
   constructor(private httpClient: HttpClient,
     private authRedirect: AuthRedirectService,
-    private authService: AuthService,
     private store: Store) { }
 
   signup(data: any): Observable<ApiResponse<string>> {
@@ -48,17 +46,11 @@ export class UserService {
     );
   }
 
-  /**
-   * @param mobileRedirect set only when this page is the mobile app's in-app-browser hand-off
-   *   (LoginFormComponent) -- tells the backend to keep returning the raw tokens in the body
-   *   (AuthCookieUtil#shouldUseCookies) instead of HttpOnly cookies, which would never reach
-   *   the native app.
-   */
-  login(data: any, mobileRedirect?: string | null): Observable<ApiResponse<AuthResponse>> {
+  login(data: any): Observable<ApiResponse<AuthResponse>> {
 
     return this.httpClient.post<ApiResponse<AuthResponse>>(
       this.url + "/user/login",
-      mobileRedirect ? { ...data, mobileRedirect } : data,
+      data,
       {
         headers: new HttpHeaders()
           .set('Content-Type', 'application/json')
@@ -85,10 +77,10 @@ export class UserService {
    * @param referredBy optional referring user's id (from a shared ?ref= link) -- only
    *   meaningful the first time this email signs in, when it creates a brand-new account.
    */
-  loginWithGoogle(idToken: string, referredBy?: string | number | null, mobileRedirect?: string | null): Observable<ApiResponse<AuthResponse>> {
+  loginWithGoogle(idToken: string, referredBy?: string | number | null): Observable<ApiResponse<AuthResponse>> {
     return this.httpClient.post<ApiResponse<AuthResponse>>(
       this.url + "/auth/google",
-      { token: idToken, ...(referredBy ? { referredBy: String(referredBy) } : {}), ...(mobileRedirect ? { mobileRedirect } : {}) },
+      { token: idToken, ...(referredBy ? { referredBy: String(referredBy) } : {}) },
       {
         headers: new HttpHeaders()
           .set('Content-Type', 'application/json')
@@ -103,10 +95,10 @@ export class UserService {
    * @param referredBy optional referring user's id (from a shared ?ref= link) -- only
    *   meaningful the first time this email signs in, when it creates a brand-new account.
    */
-  loginWithFacebook(accessToken: string, referredBy?: string | number | null, mobileRedirect?: string | null): Observable<ApiResponse<AuthResponse>> {
+  loginWithFacebook(accessToken: string, referredBy?: string | number | null): Observable<ApiResponse<AuthResponse>> {
     return this.httpClient.post<ApiResponse<AuthResponse>>(
       this.url + "/auth/facebook",
-      { token: accessToken, ...(referredBy ? { referredBy: String(referredBy) } : {}), ...(mobileRedirect ? { mobileRedirect } : {}) },
+      { token: accessToken, ...(referredBy ? { referredBy: String(referredBy) } : {}) },
       {
         headers: new HttpHeaders()
           .set('Content-Type', 'application/json')
@@ -233,14 +225,6 @@ export class UserService {
   impersonate(id: number): Observable<ApiResponse<AuthResponse>> {
     return this.httpClient.post<ApiResponse<AuthResponse>>(
       this.url + `/user/impersonate/${id}`,
-      null
-    );
-  }
-
-  /** See UserRest#stopImpersonation -- restores the real admin's own HttpOnly cookies server-side. */
-  stopImpersonation(): Observable<ApiResponse<string>> {
-    return this.httpClient.post<ApiResponse<string>>(
-      this.url + `/user/stopImpersonation`,
       null
     );
   }
@@ -390,17 +374,14 @@ export class UserService {
 
   clearLogOutLocalStorage() {
     localStorage.removeItem('todaysTodo');
-    this.authService.clearTokens();
+    localStorage.removeItem('token');
+    localStorage.removeItem('refresh_token');
   }
 
-  /** GN-49: must reset the NgRx `user` state too, not just the cached session profile --
-   *  otherwise a second account signing in on the same tab can briefly (or not-so-briefly)
-   *  show the PREVIOUS user's name/photo/role in the navbar/sidebar until loadUser()'s response
-   *  overwrites it. Also tells the server to end the session (security hardening, Dec 2026):
-   *  the real credential is an HttpOnly cookie now, which only the server can clear -- best
-   *  effort, since an unreachable backend must never trap someone in a "logged in" UI. */
+  /** GN-49: must reset the NgRx `user` state too, not just localStorage -- otherwise a second
+   *  account signing in on the same tab can briefly (or not-so-briefly) show the PREVIOUS
+   *  user's name/photo/role in the navbar/sidebar until loadUser()'s response overwrites it. */
   logout(): any {
-    this.httpClient.post(this.url + '/user/logout', {}).subscribe({ error: () => { /* best effort */ } });
     this.clearLogOutLocalStorage();
     this.store.dispatch(logoutUser());
     this.authRedirect.goToLogin();
@@ -416,13 +397,15 @@ export class UserService {
     const refreshInterval = 59 * 60 * 1000;
 
     setTimeout(() => {
-      if (this.authService.hasSession()) {
-        this.refreshToken({}).subscribe({
+      const refreshToken = localStorage.getItem('refresh_token');
+      if (refreshToken) {
+        this.refreshToken({ token: refreshToken }).subscribe({
           next: (response: any) => {
-            // The backend answers 200 with success:false (and no user) when it rejects a
-            // refresh, so keep the current cached profile then -- same tolerance as before.
-            if (!response?.success) return;
-            this.authService.cacheSession(response?.data?.user);
+            // The backend answers 200 with null tokens when it rejects a refresh, so keep the current ones then.
+            const auth = response?.data;
+            if (!auth?.accessToken) return;
+            localStorage.setItem('token', auth.accessToken);
+            if (auth.refreshToken) localStorage.setItem('refresh_token', auth.refreshToken);
           },
           error: (err) => {
             console.error('Token refresh failed:', err);

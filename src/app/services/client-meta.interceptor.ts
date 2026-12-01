@@ -16,12 +16,6 @@ import { environment } from 'src/environments/environment';
  * Deliberately its own interceptor rather than folded into AuthInterceptor:
  * this has nothing to do with auth/token-refresh and every request should
  * carry these headers, public endpoints included.
- *
- * `withCredentials: true` (security hardening, Dec 2026): the session's access/refresh
- * tokens live in HttpOnly cookies now (AuthCookieUtil), not localStorage -- without this,
- * the browser never attaches them to a cross-origin request at all (berliz.fitness calling
- * berliz-api.up.railway.app), silently signing every request out. Harmless on public
- * endpoints that ignore cookies entirely.
  */
 @Injectable()
 export class ClientMetaInterceptor implements HttpInterceptor {
@@ -30,8 +24,7 @@ export class ClientMetaInterceptor implements HttpInterceptor {
       setHeaders: {
         'X-Client-Platform': 'web',
         'X-Client-Version': environment.appVersion,
-      },
-      withCredentials: true,
+      }
     }));
   }
 }

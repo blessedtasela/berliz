@@ -8,7 +8,6 @@ import { ForgotPasswordModalComponent } from 'src/app/dashboard/user/forgot-pass
 import { Login } from 'src/app/models/users.interface';
 import { SnackBarService } from 'src/app/services/snack-bar.service';
 import { UserService } from 'src/app/services/user.service';
-import { AuthService } from 'src/app/services/auth.service';
 import { SocialAuthService } from 'src/app/services/social-auth.service';
 import { WebAuthnService } from 'src/app/services/webauthn.service';
 import { emailExtensionValidator, genericError } from 'src/validators/form-validators.module';
@@ -73,7 +72,6 @@ export class LoginFormComponent implements OnInit, AfterViewInit {
     private route: ActivatedRoute,
     private dialog: MatDialog,
     private userService: UserService,
-    private authService: AuthService,
     private ngxService: NgxUiLoaderService,
     private snackBarService: SnackBarService,
     private socialAuthService: SocialAuthService,
@@ -137,18 +135,11 @@ export class LoginFormComponent implements OnInit, AfterViewInit {
     // never loads at all, so reaching this branch always means an ordinary web session.
     const googleAuthComplete = this.route.snapshot.queryParamMap.get('googleAuthComplete');
     if (googleAuthComplete) {
-      // Security hardening (Dec 2026): the backend sets the session cookie directly on that
-      // redirect response now instead of putting tokens in this URL (a URL ends up in browser
-      // history and server logs) -- just fetch the now-signed-in user and cache it.
-      this.userService.getUser().subscribe({
-        next: (res) => {
-          this.authService.cacheSession(res?.data as any);
-          this.navigateAfterLogin();
-        },
-        error: () => {
-          this.submitError = 'Something went wrong signing in with Google. Please try again.';
-        }
-      });
+      const accessToken = this.route.snapshot.queryParamMap.get('accessToken');
+      const refreshToken = this.route.snapshot.queryParamMap.get('refreshToken');
+      if (accessToken && refreshToken) {
+        this.completeAuth({ accessToken, refreshToken });
+      }
       return;
     }
     const googleAuthError = this.route.snapshot.queryParamMap.get('googleAuthError');
@@ -163,12 +154,15 @@ export class LoginFormComponent implements OnInit, AfterViewInit {
     // waiting for its token callback, and navigating away would strand it.
     if (this.mobileRedirect) return;
 
-    if (this.authService.hasSession()) {
+    const token = localStorage.getItem('token');
+
+    if (token) {
       this.userService.checkToken().subscribe({
         next: () => this.router.navigateByUrl(this.returnUrl),
         error: () => {
-          // session invalid/expired → clear it and stay on login
-          this.authService.clearTokens();
+          // token invalid/expired → clear it and stay on login
+          localStorage.removeItem('token');
+          localStorage.removeItem('refresh_token');
         }
       });
     }
@@ -177,7 +171,7 @@ export class LoginFormComponent implements OnInit, AfterViewInit {
   loginWithPasskey(): void {
     this.submitError = null;
     this.passkeyLoading = true;
-    this.webAuthnService.loginWithPasskey(this.mobileRedirect)
+    this.webAuthnService.loginWithPasskey()
       .then(response => {
         this.passkeyLoading = false;
         this.handleSocialAuthResponse(response);
@@ -248,13 +242,11 @@ export class LoginFormComponent implements OnInit, AfterViewInit {
     }
 
     this.ngxService.start();
-    this.userService.login(this.loginForm.value, this.mobileRedirect)
+    this.userService.login(this.loginForm.value)
       .subscribe({
         next: (response: any) => {
-          // The HttpOnly cookie now carries the tokens for an ordinary web session, so
-          // "did login actually succeed" has to read the ApiResponse's own flag -- a
-          // successful web login legitimately has no accessToken in the body at all.
-          if (!response?.success) {
+          const auth = response?.data;
+          if (!auth?.accessToken) {
             // Backend responded 200 but login didn't actually succeed
             // (e.g. wrong password, unactivated account) — don't navigate.
             this.ngxService.stop();
@@ -263,7 +255,6 @@ export class LoginFormComponent implements OnInit, AfterViewInit {
             return;
           }
 
-          const auth = response?.data;
           this.invalidForm = false;
           this.loginInterface = auth;
           this.invalidLogin = '';
@@ -293,7 +284,7 @@ export class LoginFormComponent implements OnInit, AfterViewInit {
 
   private handleGoogleCredential(idToken: string): void {
     this.ngxService.start();
-    this.userService.loginWithGoogle(idToken, this.referredBy, this.mobileRedirect).subscribe({
+    this.userService.loginWithGoogle(idToken, this.referredBy).subscribe({
       next: (response: any) => this.handleSocialAuthResponse(response),
       error: (error: any) => this.handleSocialAuthError(error),
     });
@@ -304,7 +295,7 @@ export class LoginFormComponent implements OnInit, AfterViewInit {
     this.socialAuthService.loginWithFacebook()
       .then((accessToken) => {
         this.ngxService.start();
-        this.userService.loginWithFacebook(accessToken, this.referredBy, this.mobileRedirect).subscribe({
+        this.userService.loginWithFacebook(accessToken, this.referredBy).subscribe({
           next: (response: any) => this.handleSocialAuthResponse(response),
           error: (error: any) => this.handleSocialAuthError(error),
         });
@@ -316,14 +307,14 @@ export class LoginFormComponent implements OnInit, AfterViewInit {
 
   private handleSocialAuthResponse(response: any): void {
     this.ngxService.stop();
-    // See login()'s own comment -- a successful web sign-in has no accessToken in the body.
-    if (!response?.success) {
+    const auth = response?.data;
+    if (!auth?.accessToken) {
       this.responseMessage = response?.message || genericError;
       this.submitError = this.responseMessage;
       return;
     }
 
-    this.completeAuth(response?.data, response?.message);
+    this.completeAuth(auth, response?.message);
   }
 
   /**
@@ -334,21 +325,19 @@ export class LoginFormComponent implements OnInit, AfterViewInit {
    * ephemeral in-app browser the mobile app closes right after, so
    * persisting anything here would just leave a stray logged-in web
    * session on a page the user never meant to browse. The app side
-   * (`AuthContext`) is what actually stores the session. The backend knows to
-   * keep the raw tokens in `auth` for this case (AuthCookieUtil#shouldUseCookies,
-   * driven by the same `mobileRedirect` sent with the request) -- an ordinary web
-   * session gets them in an HttpOnly cookie instead, invisible here.
+   * (`AuthContext`) is what actually stores the session.
    */
-  private completeAuth(auth: { accessToken?: string | null; refreshToken?: string | null; user?: any }, message?: string): void {
+  private completeAuth(auth: { accessToken: string; refreshToken: string }, message?: string): void {
     if (this.mobileRedirect) {
       const sep = this.mobileRedirect.includes('?') ? '&' : '?';
       window.location.href =
-        `${this.mobileRedirect}${sep}accessToken=${encodeURIComponent(auth.accessToken ?? '')}` +
-        `&refreshToken=${encodeURIComponent(auth.refreshToken ?? '')}`;
+        `${this.mobileRedirect}${sep}accessToken=${encodeURIComponent(auth.accessToken)}` +
+        `&refreshToken=${encodeURIComponent(auth.refreshToken)}`;
       return;
     }
 
-    this.authService.cacheSession(auth?.user);
+    localStorage.setItem('token', auth.accessToken);
+    localStorage.setItem('refresh_token', auth.refreshToken);
     this.userService.startRefreshTokenTimer();
     this.responseMessage = message;
     this.snackBarService.openSnackBar(this.responseMessage, '');

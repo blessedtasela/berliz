@@ -7,7 +7,6 @@ import { of, throwError } from 'rxjs';
 
 import { LoginFormComponent } from './login-form.component';
 import { UserService } from 'src/app/services/user.service';
-import { AuthService } from 'src/app/services/auth.service';
 import { SocialAuthService } from 'src/app/services/social-auth.service';
 import { SnackBarService } from 'src/app/services/snack-bar.service';
 import { NgxUiLoaderService } from 'ngx-ui-loader';
@@ -18,7 +17,6 @@ describe('LoginFormComponent', () => {
   let component: LoginFormComponent;
   let fixture: ComponentFixture<LoginFormComponent>;
   let userService: jasmine.SpyObj<UserService>;
-  let authService: jasmine.SpyObj<AuthService>;
   let socialAuthService: jasmine.SpyObj<SocialAuthService>;
   let snackBarService: jasmine.SpyObj<SnackBarService>;
   let ngxService: jasmine.SpyObj<NgxUiLoaderService>;
@@ -26,18 +24,15 @@ describe('LoginFormComponent', () => {
   let returnUrl: string | null;
   let mobileRedirect: string | null;
   let googleAuthComplete: string | null;
+  let googleAuthAccessToken: string | null;
+  let googleAuthRefreshToken: string | null;
   let googleAuthError: string | null;
 
-  const sessionUser = { id: 1, email: 'jane@example.com', role: 'user' };
-
-  // The access/refresh tokens are in an HttpOnly cookie for an ordinary web session (security
-  // hardening, Dec 2026) -- `accessToken`/`refreshToken` only ever come back non-null for the
-  // mobile-webview hand-off case (AuthCookieUtil#shouldUseCookies), which passes them explicitly.
-  const successResponse = (opts: { accessToken?: string; refreshToken?: string; user?: any } = {}) => ({
+  const successResponse = (accessToken = 'access-jwt', refreshToken = 'refresh-jwt') => ({
     message: 'Login successful',
     success: true,
     statusCode: 200,
-    data: { accessToken: opts.accessToken ?? null, refreshToken: opts.refreshToken ?? null, user: opts.user ?? sessionUser },
+    data: { accessToken, refreshToken, user: {} as any },
   }) as any;
 
   const failureResponse = (message = 'Invalid or expired Google token') => ({
@@ -49,13 +44,10 @@ describe('LoginFormComponent', () => {
 
   beforeEach(() => {
     userService = jasmine.createSpyObj('UserService', [
-      'checkToken', 'loginWithGoogle', 'loginWithFacebook', 'startRefreshTokenTimer', 'login', 'sendActivationToken', 'getUser',
+      'checkToken', 'loginWithGoogle', 'loginWithFacebook', 'startRefreshTokenTimer', 'login', 'sendActivationToken',
     ]);
     userService.checkToken.and.returnValue(of({ message: '', success: true, statusCode: 200, data: 'true' }));
     userService.sendActivationToken.and.returnValue(of({ message: 'Check your email.', success: true, statusCode: 200, data: '' }));
-
-    authService = jasmine.createSpyObj('AuthService', ['cacheSession', 'hasSession', 'clearTokens']);
-    authService.hasSession.and.returnValue(false);
 
     socialAuthService = jasmine.createSpyObj('SocialAuthService', ['renderGoogleButton', 'loginWithFacebook', 'preloadFacebookSdk']);
     socialAuthService.renderGoogleButton.and.returnValue(Promise.resolve());
@@ -67,6 +59,8 @@ describe('LoginFormComponent', () => {
     returnUrl = null;
     mobileRedirect = null;
     googleAuthComplete = null;
+    googleAuthAccessToken = null;
+    googleAuthRefreshToken = null;
     googleAuthError = null;
 
     TestBed.configureTestingModule({
@@ -74,7 +68,6 @@ describe('LoginFormComponent', () => {
       imports: [CommonModule, ReactiveFormsModule, FormsModule],
       providers: [
         { provide: UserService, useValue: userService },
-        { provide: AuthService, useValue: authService },
         { provide: SocialAuthService, useValue: socialAuthService },
         { provide: SnackBarService, useValue: snackBarService },
         { provide: NgxUiLoaderService, useValue: ngxService },
@@ -89,6 +82,8 @@ describe('LoginFormComponent', () => {
                   ...(returnUrl ? { returnUrl } : {}),
                   ...(mobileRedirect ? { mobileRedirect } : {}),
                   ...(googleAuthComplete ? { googleAuthComplete } : {}),
+                  ...(googleAuthAccessToken ? { accessToken: googleAuthAccessToken } : {}),
+                  ...(googleAuthRefreshToken ? { refreshToken: googleAuthRefreshToken } : {}),
                   ...(googleAuthError ? { googleAuthError } : {}),
                 });
               }
@@ -104,12 +99,16 @@ describe('LoginFormComponent', () => {
     router = TestBed.inject(Router);
     spyOn(router, 'navigate').and.returnValue(Promise.resolve(true));
     spyOn(router, 'navigateByUrl').and.returnValue(Promise.resolve(true));
+    localStorage.removeItem('token');
+    localStorage.removeItem('refresh_token');
     // The returnUrl fallback reads this real sessionStorage key (see guest-booking-draft.ts) --
     // clear it so a leftover draft from another spec file can never change where these tests expect to land.
     sessionStorage.removeItem('berliz.guestBooking.v1');
   });
 
   afterEach(() => {
+    localStorage.removeItem('token');
+    localStorage.removeItem('refresh_token');
     sessionStorage.removeItem('berliz.guestBooking.v1');
   });
 
@@ -159,8 +158,9 @@ describe('LoginFormComponent', () => {
       const onCredential = socialAuthService.renderGoogleButton.calls.mostRecent().args[1] as (t: string) => void;
       onCredential('the-google-id-token');
 
-      expect(userService.loginWithGoogle).toHaveBeenCalledWith('the-google-id-token', null, null);
-      expect(authService.cacheSession).toHaveBeenCalledWith(sessionUser);
+      expect(userService.loginWithGoogle).toHaveBeenCalledWith('the-google-id-token', null);
+      expect(localStorage.getItem('token')).toBe('access-jwt');
+      expect(localStorage.getItem('refresh_token')).toBe('refresh-jwt');
       expect(userService.startRefreshTokenTimer).toHaveBeenCalled();
       expect(router.navigateByUrl).toHaveBeenCalledWith('/dashboard');
     }));
@@ -173,7 +173,7 @@ describe('LoginFormComponent', () => {
       const onCredential = socialAuthService.renderGoogleButton.calls.mostRecent().args[1] as (t: string) => void;
       onCredential('bad-token');
 
-      expect(authService.cacheSession).not.toHaveBeenCalled();
+      expect(localStorage.getItem('token')).toBeNull();
       expect(router.navigateByUrl).not.toHaveBeenCalled();
       expect(component.submitError).toBe('Invalid or expired Google token');
     }));
@@ -189,8 +189,8 @@ describe('LoginFormComponent', () => {
       component.loginWithFacebook();
       tick();
 
-      expect(userService.loginWithFacebook).toHaveBeenCalledWith('fb-access-token', null, null);
-      expect(authService.cacheSession).toHaveBeenCalledWith(sessionUser);
+      expect(userService.loginWithFacebook).toHaveBeenCalledWith('fb-access-token', null);
+      expect(localStorage.getItem('token')).toBe('access-jwt');
       expect(router.navigateByUrl).toHaveBeenCalledWith('/dashboard');
     }));
 
@@ -249,8 +249,6 @@ describe('LoginFormComponent', () => {
 
       fillAndSubmit();
 
-      expect(userService.login).toHaveBeenCalledWith(jasmine.any(Object), null);
-      expect(authService.cacheSession).toHaveBeenCalledWith(sessionUser);
       expect(router.navigateByUrl).toHaveBeenCalledWith('/dashboard');
     });
 
@@ -277,7 +275,6 @@ describe('LoginFormComponent', () => {
 
       fillAndSubmit();
 
-      expect(authService.cacheSession).not.toHaveBeenCalled();
       expect(router.navigateByUrl).not.toHaveBeenCalled();
       expect(component.submitError).toBe('Incorrect email or password');
     });
@@ -308,7 +305,7 @@ describe('LoginFormComponent', () => {
 
     it('a malicious mobileRedirect is discarded, not acted on -- the ordinary web session path still runs', () => {
       mobileRedirect = 'https://attacker.example/collect';
-      authService.hasSession.and.returnValue(true);
+      localStorage.setItem('token', 'existing-jwt');
       userService.checkToken.and.returnValue(of({ message: '', success: true, statusCode: 200, data: 'true' }));
 
       fixture.detectChanges(); // ngOnInit
@@ -320,7 +317,7 @@ describe('LoginFormComponent', () => {
 
     it('a real app callback URL is honored -- the web auto-redirect shortcut is correctly skipped for it', () => {
       mobileRedirect = 'berliz://auth-callback';
-      authService.hasSession.and.returnValue(true);
+      localStorage.setItem('token', 'existing-jwt');
       userService.checkToken.and.returnValue(of({ message: '', success: true, statusCode: 200, data: 'true' }));
 
       fixture.detectChanges(); // ngOnInit
@@ -331,31 +328,29 @@ describe('LoginFormComponent', () => {
 
   // Landing back here from Google's redirect-mode callback (SocialAuthRest#
   // googleRedirectCallback) -- the popup-based fallback silently fails under Safari's ITP and
-  // in-app WebViews, so that endpoint redirects here instead. Security hardening (Dec 2026): the
-  // backend sets the session cookie directly on that redirect response now, rather than putting
-  // tokens in this URL -- reaching this page with googleAuthComplete just means "go fetch who's
-  // signed in and proceed."
+  // in-app WebViews, so that endpoint redirects here with the resulting tokens in the query
+  // string instead. Reaching this page with these params always means an ordinary web session
+  // (a valid mobileRedirect makes the backend redirect straight to the app instead).
   describe('Google redirect-mode callback landing (googleAuthComplete / googleAuthError)', () => {
-    it('fetches the signed-in user, caches it, and navigates, same as any other successful login', () => {
+    it('stores the tokens and navigates, same as any other successful login', () => {
       googleAuthComplete = '1';
-      userService.getUser.and.returnValue(of({ message: '', success: true, statusCode: 200, data: sessionUser } as any));
+      googleAuthAccessToken = 'access-from-google-redirect';
+      googleAuthRefreshToken = 'refresh-from-google-redirect';
 
       fixture.detectChanges(); // ngOnInit
 
-      expect(userService.getUser).toHaveBeenCalled();
-      expect(authService.cacheSession).toHaveBeenCalledWith(sessionUser);
+      expect(localStorage.getItem('token')).toBe('access-from-google-redirect');
+      expect(localStorage.getItem('refresh_token')).toBe('refresh-from-google-redirect');
       expect(router.navigateByUrl).toHaveBeenCalledWith('/dashboard');
     });
 
-    it('shows an error instead of navigating if fetching the signed-in user fails', () => {
+    it('does not treat googleAuthComplete as a login if the tokens are somehow missing', () => {
       googleAuthComplete = '1';
-      userService.getUser.and.returnValue(throwError(() => new Error('down')));
 
       fixture.detectChanges();
 
-      expect(authService.cacheSession).not.toHaveBeenCalled();
+      expect(localStorage.getItem('token')).toBeNull();
       expect(router.navigateByUrl).not.toHaveBeenCalled();
-      expect(component.submitError).toMatch(/something went wrong/i);
     });
 
     it('shows the backend-provided message and does not log in on a failed Google sign-in', () => {
@@ -364,20 +359,22 @@ describe('LoginFormComponent', () => {
       fixture.detectChanges();
 
       expect(component.submitError).toBe('Invalid or expired Google token');
+      expect(localStorage.getItem('token')).toBeNull();
       expect(router.navigateByUrl).not.toHaveBeenCalled();
     });
 
     it('skips the ordinary already-logged-in shortcut while handling the callback', () => {
       googleAuthComplete = '1';
-      authService.hasSession.and.returnValue(true);
-      userService.getUser.and.returnValue(of({ message: '', success: true, statusCode: 200, data: sessionUser } as any));
+      googleAuthAccessToken = 'access-from-google-redirect';
+      googleAuthRefreshToken = 'refresh-from-google-redirect';
+      localStorage.setItem('token', 'some-stale-token');
 
       fixture.detectChanges();
 
-      // checkToken() is the "already logged in" shortcut -- it must not run here, the callback's
-      // own getUser() fetch is what should drive caching the session, not a stale earlier one.
+      // checkToken() is the "already logged in" shortcut -- it must not run here, the fresh
+      // tokens from the callback are what should end up stored, not whatever was stale before.
       expect(userService.checkToken).not.toHaveBeenCalled();
-      expect(userService.getUser).toHaveBeenCalled();
+      expect(localStorage.getItem('token')).toBe('access-from-google-redirect');
     });
   });
 

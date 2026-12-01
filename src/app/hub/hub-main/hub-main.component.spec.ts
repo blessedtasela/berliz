@@ -6,7 +6,6 @@ import { NgxUiLoaderService } from 'ngx-ui-loader';
 import { HubMainComponent } from './hub-main.component';
 import { LoadErrorComponent } from 'src/app/shared/load-error/load-error.component';
 import { SnackBarService } from 'src/app/services/snack-bar.service';
-import { AuthService } from 'src/app/services/auth.service';
 import { loadDashboard } from 'src/app/state/dashboard/dashboard.actions';
 import { dashboardFeatureKey } from 'src/app/state/dashboard/dashboard.reducer';
 import { initialDashboardState } from 'src/app/state/dashboard/dashboard.state';
@@ -24,8 +23,6 @@ describe('HubMainComponent', () => {
   beforeEach(() => {
     const loaderSpy = jasmine.createSpyObj('NgxUiLoaderService', ['start', 'stop']);
     const snackbarSpy = jasmine.createSpyObj('SnackBarService', ['openSnackBar']);
-    const authServiceSpy = jasmine.createSpyObj('AuthService', ['getCurrentUserRole']);
-    authServiceSpy.getCurrentUserRole.and.returnValue('user');
 
     TestBed.configureTestingModule({
       declarations: [HubMainComponent],
@@ -34,8 +31,7 @@ describe('HubMainComponent', () => {
       providers: [
         provideMockStore({ initialState: { [dashboardFeatureKey]: initialDashboardState } }),
         { provide: NgxUiLoaderService, useValue: loaderSpy },
-        { provide: SnackBarService, useValue: snackbarSpy },
-        { provide: AuthService, useValue: authServiceSpy },
+        { provide: SnackBarService, useValue: snackbarSpy }
       ]
     });
     store = TestBed.inject(MockStore);

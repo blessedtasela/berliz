@@ -7,7 +7,6 @@ import { of, throwError } from 'rxjs';
 
 import { QuickSignupComponent } from './quick-signup.component';
 import { UserService } from 'src/app/services/user.service';
-import { AuthService } from 'src/app/services/auth.service';
 import { SocialAuthService } from 'src/app/services/social-auth.service';
 import { SnackBarService } from 'src/app/services/snack-bar.service';
 import { NgxUiLoaderService } from 'ngx-ui-loader';
@@ -17,27 +16,21 @@ describe('QuickSignupComponent', () => {
   let component: QuickSignupComponent;
   let fixture: ComponentFixture<QuickSignupComponent>;
   let userService: jasmine.SpyObj<UserService>;
-  let authService: jasmine.SpyObj<AuthService>;
   let socialAuthService: jasmine.SpyObj<SocialAuthService>;
   let snackBarService: jasmine.SpyObj<SnackBarService>;
   let router: Router;
 
-  const sessionUser = { id: 1, email: 'new.user@example.com', role: 'user' };
-
-  // The access/refresh tokens are in an HttpOnly cookie for a web sign-up (security hardening,
-  // Dec 2026), never in this body.
-  const successResponse = (user: any = sessionUser) => ({
+  const successResponse = (accessToken = 'access-jwt', refreshToken = 'refresh-jwt') => ({
     message: 'Login successful',
     success: true,
     statusCode: 200,
-    data: { accessToken: null, refreshToken: null, user },
+    data: { accessToken, refreshToken, user: {} as any },
   }) as any;
 
   beforeEach(() => {
     userService = jasmine.createSpyObj('UserService', [
       'quickAdd', 'loginWithGoogle', 'loginWithFacebook', 'startRefreshTokenTimer',
     ]);
-    authService = jasmine.createSpyObj('AuthService', ['cacheSession']);
 
     socialAuthService = jasmine.createSpyObj('SocialAuthService', ['renderGoogleButton', 'loginWithFacebook']);
     socialAuthService.renderGoogleButton.and.returnValue(Promise.resolve());
@@ -49,7 +42,6 @@ describe('QuickSignupComponent', () => {
       imports: [CommonModule, FormsModule, ReactiveFormsModule],
       providers: [
         { provide: UserService, useValue: userService },
-        { provide: AuthService, useValue: authService },
         { provide: SocialAuthService, useValue: socialAuthService },
         { provide: SnackBarService, useValue: snackBarService },
         { provide: NgxUiLoaderService, useValue: jasmine.createSpyObj('NgxUiLoaderService', ['start', 'stop']) },
@@ -63,6 +55,13 @@ describe('QuickSignupComponent', () => {
     component = fixture.componentInstance;
     router = TestBed.inject(Router);
     spyOn(router, 'navigate').and.returnValue(Promise.resolve(true));
+    localStorage.removeItem('token');
+    localStorage.removeItem('refresh_token');
+  });
+
+  afterEach(() => {
+    localStorage.removeItem('token');
+    localStorage.removeItem('refresh_token');
   });
 
   it('should create', () => {
@@ -91,7 +90,7 @@ describe('QuickSignupComponent', () => {
     onCredential('the-google-id-token');
 
     expect(userService.loginWithGoogle).toHaveBeenCalledWith('the-google-id-token', null);
-    expect(authService.cacheSession).toHaveBeenCalledWith(sessionUser);
+    expect(localStorage.getItem('token')).toBe('access-jwt');
     expect(router.navigate).toHaveBeenCalledWith(['/dashboard']);
   }));
 
@@ -131,7 +130,7 @@ describe('QuickSignupComponent', () => {
       tick();
 
       expect(userService.loginWithFacebook).toHaveBeenCalledWith('fb-access-token', null);
-      expect(authService.cacheSession).toHaveBeenCalledWith(sessionUser);
+      expect(localStorage.getItem('token')).toBe('access-jwt');
       expect(router.navigate).toHaveBeenCalledWith(['/dashboard']);
     }));
 

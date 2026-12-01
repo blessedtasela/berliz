@@ -6,7 +6,6 @@ import { provideMockStore, MockStore } from '@ngrx/store/testing';
 
 import { DemoService, isDemoEmail } from 'src/app/services/demo.service';
 import { UserService } from 'src/app/services/user.service';
-import { AuthService } from 'src/app/services/auth.service';
 import { selectUser } from 'src/app/state/user/user.selector';
 import { DemoBannerComponent } from './demo-banner.component';
 import { DemoEntryComponent } from './demo-entry.component';
@@ -60,36 +59,32 @@ describe('demo workspaces (web)', () => {
       expect(enabled).toBeFalse();
     });
 
-    it('caches the session the way a normal login does and starts the refresh timer', () => {
+    it('stores the session the way a normal login does and starts the refresh timer', () => {
       const http = TestBed.inject(HttpTestingController);
       const user = TestBed.inject(UserService);
-      const auth = TestBed.inject(AuthService);
       spyOn(user, 'startRefreshTokenTimer');
       let done = false;
 
       TestBed.inject(DemoService).start('trainer').subscribe(() => done = true);
       const req = http.expectOne(r => r.url.endsWith('/demo/session'));
       expect(req.request.body).toEqual({ role: 'trainer' });
-      // The access/refresh tokens are in an HttpOnly cookie for a web demo session (security
-      // hardening, Dec 2026), never in this body.
-      req.flush({ success: true, message: 'Demo started', data: { accessToken: null, refreshToken: null, user: { id: 1, email: 'demo@trainer.demo.berliz.fitness', role: 'trainer' } } });
+      req.flush({ message: 'Demo started', data: { accessToken: 'A', refreshToken: 'R' } });
 
       expect(done).toBeTrue();
-      expect(auth.hasSession()).toBeTrue();
-      expect(auth.getCurrentUserRole()).toBe('trainer');
+      expect(localStorage.getItem('token')).toBe('A');
+      expect(localStorage.getItem('refresh_token')).toBe('R');
       expect(user.startRefreshTokenTimer).toHaveBeenCalled();
     });
 
-    it('caches nothing and errors when the backend rejects the demo session', () => {
+    it('stores nothing and errors when the backend returns no tokens', () => {
       const http = TestBed.inject(HttpTestingController);
-      const auth = TestBed.inject(AuthService);
       let message = '';
 
       TestBed.inject(DemoService).start('client').subscribe({ error: e => message = e.message });
-      http.expectOne(r => r.url.endsWith('/demo/session')).flush({ success: false, message: 'Demo workspaces are not available right now.', data: null });
+      http.expectOne(r => r.url.endsWith('/demo/session')).flush({ message: 'Demo workspaces are not available right now.', data: {} });
 
       expect(message).toContain('not available');
-      expect(auth.hasSession()).toBeFalse();
+      expect(localStorage.getItem('token')).toBeNull();
     });
   });
 

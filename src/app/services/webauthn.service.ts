@@ -115,20 +115,12 @@ export class WebAuthnService {
     return this.httpClient.get<ApiResponse<WebAuthnLoginOptionsResponse>>(`${this.url}/webauthn/loginOptions`);
   }
 
-  private completeLogin(credentialJSON: string, mobileRedirect?: string | null) {
-    return this.httpClient.post<ApiResponse<AuthResponse>>(`${this.url}/webauthn/loginComplete`, {
-      credentialJSON,
-      ...(mobileRedirect ? { mobileRedirect } : {}),
-    });
+  private completeLogin(credentialJSON: string) {
+    return this.httpClient.post<ApiResponse<AuthResponse>>(`${this.url}/webauthn/loginComplete`, { credentialJSON });
   }
 
-  /**
-   * Full ceremony: fetch options, prompt for the passkey, verify — returns the same
-   * ApiResponse<AuthResponse> shape as password login.
-   * @param mobileRedirect set only when this page is the mobile app's in-app-browser hand-off
-   *   (LoginFormComponent) -- see AuthCookieUtil#shouldUseCookies on the backend.
-   */
-  async loginWithPasskey(mobileRedirect?: string | null): Promise<ApiResponse<AuthResponse>> {
+  /** Full ceremony: fetch options, prompt for the passkey, verify — returns the same ApiResponse<AuthResponse> shape as password login. */
+  async loginWithPasskey(): Promise<ApiResponse<AuthResponse>> {
     if (!this.isSupported) throw new Error('Passkeys are not supported on this browser.');
 
     const optionsRes = await firstValueFrom(this.getLoginOptions());
@@ -146,7 +138,7 @@ export class WebAuthnService {
     if (!credential) throw new Error('Passkey login was cancelled.');
 
     const credentialJSON = JSON.stringify(credentialToJSON(credential));
-    return firstValueFrom(this.completeLogin(credentialJSON, mobileRedirect));
+    return firstValueFrom(this.completeLogin(credentialJSON));
   }
 }
 
