@@ -3,6 +3,7 @@ import { Component, OnInit } from '@angular/core';
 
 import { IconsModule } from 'src/app/icons/icons.module';
 import { AuthService } from 'src/app/services/auth.service';
+import { UserService } from 'src/app/services/user.service';
 
 /**
  * GN-78: shown only while the super admin is acting as another account (AuthService.isImpersonating),
@@ -33,7 +34,7 @@ export class ImpersonationBannerComponent implements OnInit {
   email: string | null = null;
   role: string | null = null;
 
-  constructor(private authService: AuthService) { }
+  constructor(private authService: AuthService, private userService: UserService) { }
 
   ngOnInit(): void {
     this.impersonating = this.authService.isImpersonating();
@@ -43,9 +44,29 @@ export class ImpersonationBannerComponent implements OnInit {
     }
   }
 
+  /**
+   * Restores the real admin's own HttpOnly cookies server-side (security hardening, Dec 2026
+   * made this a real network call -- it used to be a pure client-side token swap), then
+   * refreshes the cached profile to match before navigating, so the admin's dashboard never
+   * renders a flash of the impersonated user's own role/identity.
+   */
   returnToAdmin(): void {
-    this.authService.stopImpersonation();
-    this.hardNavigateTo('/dashboard/users');
+    this.userService.stopImpersonation().subscribe({
+      next: () => {
+        this.userService.getUser().subscribe({
+          next: (res) => {
+            this.authService.cacheSession(res?.data as any);
+            this.authService.endImpersonation();
+            this.hardNavigateTo('/dashboard/users');
+          },
+          error: () => {
+            this.authService.endImpersonation();
+            this.hardNavigateTo('/dashboard/users');
+          }
+        });
+      },
+      error: () => this.hardNavigateTo('/dashboard/users'),
+    });
   }
 
   /** A thin, overridable seam around the real navigation -- real browsers refuse to let a spec stub `window.location` itself. */

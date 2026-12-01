@@ -6,7 +6,7 @@ import { Role, Users } from 'src/app/models/users.interface';
 import { SnackBarService } from 'src/app/services/snack-bar.service';
 import { genericError } from 'src/validators/form-validators.module';
 import { UserService } from 'src/app/services/user.service';
-import jwt_decode from 'jwt-decode';
+import { AuthService } from 'src/app/services/auth.service';
 
 @Component({
     selector: 'app-update-user-role-modal',
@@ -40,22 +40,20 @@ export class AdminUpdateUserRoleModalComponent {
   },]
 
   /**
-   * Only the super admin may make or remove an admin, or change an admin's role (the server enforces it; this just
-   * stops the UI offering what would be refused). The token carries a `superAdmin` hint.
+   * Only the super admin may make or remove an admin, or change an admin's role (the server
+   * enforces it; this just stops the UI offering what would be refused).
    */
   isSuperAdmin = false;
 
   constructor(private formBuilder: FormBuilder,
     private userService: UserService,
+    private authService: AuthService,
     public dialogRef: MatDialogRef<AdminUpdateUserRoleModalComponent>,
     private ngxService: NgxUiLoaderService,
     private snackbarService: SnackBarService,
     @Inject(MAT_DIALOG_DATA) public data: any) {
     this.userData = this.data.userData;
-    try {
-      const token = localStorage.getItem('token');
-      this.isSuperAdmin = !!token && (jwt_decode(token) as any)?.superAdmin === true;
-    } catch { this.isSuperAdmin = false; }
+    this.isSuperAdmin = this.authService.isSuperAdmin();
     if (!this.isSuperAdmin) this.roles = this.roles.filter(r => r.role !== 'admin');
   }
 

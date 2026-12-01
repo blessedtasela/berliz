@@ -38,11 +38,9 @@ describe('AuthInterceptor forceLogout routing', () => {
   let httpMock: HttpTestingController;
   let http: HttpClient;
   let router: Router;
+  let authService: AuthService;
 
   beforeEach(() => {
-    localStorage.setItem('token', 'stale-token');
-    localStorage.removeItem('refresh_token'); // no refresh token -> forceLogout fires immediately on a 401
-
     TestBed.configureTestingModule({
     imports: [RouterTestingModule],
     providers: [
@@ -56,34 +54,55 @@ describe('AuthInterceptor forceLogout routing', () => {
     httpMock = TestBed.inject(HttpTestingController);
     http = TestBed.inject(HttpClient);
     router = TestBed.inject(Router);
+    authService = TestBed.inject(AuthService);
+    // A cached session (no raw token -- that's an HttpOnly cookie now) is what puts the
+    // interceptor on the 401-triggered-refresh path at all; with nothing cached it just lets
+    // the 401 bubble (see the "logged-out visitor" case in the main describe block above).
+    authService.cacheSession({ id: 1, email: 'a@b.co', role: 'user' });
   });
 
   afterEach(() => {
     httpMock.verify();
-    localStorage.removeItem('token');
-    localStorage.removeItem('refresh_token');
+    authService.clearTokens();
   });
 
-  it('does not navigate to /login when a 401 hits on a public route', async () => {
+  it('does not navigate to /login when a 401 (whose refresh also fails) hits on a public-feeling route', async () => {
     spyOn(router, 'navigate');
     Object.defineProperty(router, 'url', { value: '/trainers', configurable: true });
 
     const request$ = http.get('/api/trainer/getActiveTrainers').subscribe({ error: () => {} });
     httpMock.expectOne('/api/trainer/getActiveTrainers').flush('unauthorized', { status: 401, statusText: 'Unauthorized' });
+    httpMock.expectOne(req => req.url.endsWith('/user/refreshToken')).flush({ success: false, message: 'Refresh token is required' });
 
     expect(router.navigate).not.toHaveBeenCalled();
-    expect(TestBed.inject(AuthService).getToken()).toBeNull();
+    expect(authService.hasSession()).toBeFalse();
     request$.unsubscribe();
   });
 
-  it('navigates to /login when a 401 hits on a protected dashboard route', () => {
+  it('navigates to /login when a 401 (whose refresh also fails) hits on a protected dashboard route', () => {
     spyOn(router, 'navigate');
     Object.defineProperty(router, 'url', { value: '/dashboard/my-bookings', configurable: true });
 
     const request$ = http.get('/api/booking/getMyBookings').subscribe({ error: () => {} });
     httpMock.expectOne('/api/booking/getMyBookings').flush('unauthorized', { status: 401, statusText: 'Unauthorized' });
+    httpMock.expectOne(req => req.url.endsWith('/user/refreshToken')).flush({ success: false, message: 'Refresh token is required' });
 
     expect(router.navigate).toHaveBeenCalledWith(['/login'], jasmine.any(Object));
+    request$.unsubscribe();
+  });
+
+  it('retries the original request with the refreshed session instead of logging out, when the refresh succeeds', () => {
+    Object.defineProperty(router, 'url', { value: '/dashboard/my-bookings', configurable: true });
+
+    let result: any;
+    const request$ = http.get('/api/booking/getMyBookings').subscribe({ next: r => (result = r) });
+    httpMock.expectOne('/api/booking/getMyBookings').flush('unauthorized', { status: 401, statusText: 'Unauthorized' });
+    httpMock.expectOne(req => req.url.endsWith('/user/refreshToken'))
+      .flush({ success: true, data: { user: { id: 1, email: 'a@b.co', role: 'user' } } });
+    httpMock.expectOne('/api/booking/getMyBookings').flush({ data: ['ok'] });
+
+    expect(result).toEqual({ data: ['ok'] });
+    expect(authService.hasSession()).toBeTrue();
     request$.unsubscribe();
   });
 
@@ -115,7 +134,6 @@ describe('AuthInterceptor upload timeouts', () => {
   let http: HttpClient;
 
   beforeEach(() => {
-    localStorage.removeItem('token');
     TestBed.configureTestingModule({
       imports: [RouterTestingModule],
       providers: [

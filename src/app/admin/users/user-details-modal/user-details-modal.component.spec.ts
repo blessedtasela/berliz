@@ -14,17 +14,15 @@ import { AuthService } from 'src/app/services/auth.service';
 describe('UserDetailsModalComponent', () => {
   let component: UserDetailsModalComponent;
 
-  afterEach(() => localStorage.removeItem('token'));
-
-  function create(userData: any, token: string | null = null) {
+  function create(userData: any, isSuperAdmin = false) {
     TestBed.resetTestingModule();
     const dialogRefSpy = jasmine.createSpyObj('MatDialogRef', ['close']);
     const ngxServiceSpy = jasmine.createSpyObj('NgxUiLoaderService', ['start', 'stop']);
     const snackBarServiceSpy = jasmine.createSpyObj('SnackBarService', ['openSnackBar']);
     const userServiceSpy = jasmine.createSpyObj('UserService', ['forcePasswordChange', 'overrideTrialRisk', 'impersonate']);
-    const authServiceSpy = jasmine.createSpyObj('AuthService', ['getCurrentUserEmail', 'startImpersonation']);
+    const authServiceSpy = jasmine.createSpyObj('AuthService', ['getCurrentUserEmail', 'isSuperAdmin', 'startImpersonation']);
     authServiceSpy.getCurrentUserEmail.and.returnValue(null);
-    if (token) localStorage.setItem('token', token); else localStorage.removeItem('token');
+    authServiceSpy.isSuperAdmin.and.returnValue(isSuperAdmin);
 
     TestBed.configureTestingModule({
       declarations: [UserDetailsModalComponent],
@@ -45,11 +43,6 @@ describe('UserDetailsModalComponent', () => {
     return { component: fx.componentInstance, userServiceSpy, snackBarServiceSpy, authServiceSpy };
   }
 
-  const tokenFor = (claims: object) => {
-    const b64 = (o: object) => btoa(JSON.stringify(o)).replace(/=+$/, '');
-    return b64({ alg: 'HS256' }) + '.' + b64(claims) + '.sig';
-  };
-
   beforeEach(() => {
     component = create({}).component;
   });
@@ -66,13 +59,12 @@ describe('UserDetailsModalComponent', () => {
     });
 
     it('only a super admin sees isSuperAdmin true', () => {
-      expect(create({}, tokenFor({ role: 'admin', superAdmin: true })).component.isSuperAdmin).toBeTrue();
-      expect(create({}, tokenFor({ role: 'admin' })).component.isSuperAdmin).toBeFalse();
-      expect(create({}).component.isSuperAdmin).toBeFalse();
+      expect(create({}, true).component.isSuperAdmin).toBeTrue();
+      expect(create({}, false).component.isSuperAdmin).toBeFalse();
     });
 
     it('overrideTrialRisk calls the service and shows its response', () => {
-      const { component: c, userServiceSpy, snackBarServiceSpy } = create({ id: 7, trialRiskBand: 'HIGH' }, tokenFor({ superAdmin: true }));
+      const { component: c, userServiceSpy, snackBarServiceSpy } = create({ id: 7, trialRiskBand: 'HIGH' }, true);
       userServiceSpy.overrideTrialRisk.and.returnValue(of({ data: 'Approved.', message: 'Approved.', success: true, statusCode: 200 }));
 
       c.overrideTrialRisk();
@@ -100,34 +92,37 @@ describe('UserDetailsModalComponent', () => {
     });
 
     it('canImpersonate is false for the super admin looking at their own account', () => {
-      const { component: c, authServiceSpy } = create({ id: 1, email: 'admin@example.com' }, tokenFor({ superAdmin: true }));
+      const { component: c, authServiceSpy } = create({ id: 1, email: 'admin@example.com' }, true);
       authServiceSpy.getCurrentUserEmail.and.returnValue('admin@example.com');
 
       expect(c.canImpersonate).toBeFalse();
     });
 
     it('canImpersonate is true for the super admin looking at someone else', () => {
-      const { component: c, authServiceSpy } = create({ id: 7, email: 'trainer@example.com' }, tokenFor({ superAdmin: true }));
+      const { component: c, authServiceSpy } = create({ id: 7, email: 'trainer@example.com' }, true);
       authServiceSpy.getCurrentUserEmail.and.returnValue('admin@example.com');
 
       expect(c.canImpersonate).toBeTrue();
     });
 
-    it('impersonateUser swaps in the returned tokens and hard-navigates to the dashboard', () => {
-      const { component: c, userServiceSpy, authServiceSpy } = create({ id: 7, email: 'trainer@example.com' }, tokenFor({ superAdmin: true }));
+    it('impersonateUser caches the impersonated user and hard-navigates to the dashboard', () => {
+      const { component: c, userServiceSpy, authServiceSpy } = create({ id: 7, email: 'trainer@example.com' }, true);
       authServiceSpy.getCurrentUserEmail.and.returnValue('admin@example.com');
-      userServiceSpy.impersonate.and.returnValue(of({ data: { accessToken: 'a', refreshToken: 'r' }, message: 'Impersonation started', success: true, statusCode: 200 }));
+      const impersonatedUser = { id: 7, email: 'trainer@example.com', role: 'trainer' };
+      // The token swap already happened server-side, in HttpOnly cookies (security hardening,
+      // Dec 2026) -- a successful web impersonation has no accessToken in the body at all.
+      userServiceSpy.impersonate.and.returnValue(of({ data: { accessToken: null, refreshToken: null, user: impersonatedUser }, message: 'Impersonation started', success: true, statusCode: 200 }));
       spyOn<any>(c, 'hardNavigateTo');
 
       c.impersonateUser();
 
       expect(userServiceSpy.impersonate).toHaveBeenCalledWith(7);
-      expect(authServiceSpy.startImpersonation).toHaveBeenCalledWith('a', 'r');
+      expect(authServiceSpy.startImpersonation).toHaveBeenCalledWith(impersonatedUser);
       expect((c as any).hardNavigateTo).toHaveBeenCalledWith('/dashboard');
     });
 
-    it('impersonateUser surfaces a refusal instead of swapping tokens', () => {
-      const { component: c, userServiceSpy, authServiceSpy, snackBarServiceSpy } = create({ id: 7, email: 'trainer@example.com' }, tokenFor({ superAdmin: true }));
+    it('impersonateUser surfaces a refusal instead of caching anything', () => {
+      const { component: c, userServiceSpy, authServiceSpy, snackBarServiceSpy } = create({ id: 7, email: 'trainer@example.com' }, true);
       authServiceSpy.getCurrentUserEmail.and.returnValue('admin@example.com');
       userServiceSpy.impersonate.and.returnValue(throwError({ error: { message: 'You are not authorized to make this request' } }));
 

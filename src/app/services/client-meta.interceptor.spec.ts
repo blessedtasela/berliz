@@ -40,4 +40,12 @@ describe('ClientMetaInterceptor', () => {
     expect(req.request.headers.get('X-Client-Platform')).toBe('web');
     req.flush({});
   });
+
+  it('sends credentials on every request, public endpoints included -- the session cookie has to reach the API', () => {
+    httpClient.get('/api/whatever').subscribe();
+    httpClient.get('/user/login').subscribe();
+
+    expect(httpMock.expectOne('/api/whatever').request.withCredentials).toBeTrue();
+    expect(httpMock.expectOne('/user/login').request.withCredentials).toBeTrue();
+  });
 });

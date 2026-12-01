@@ -10,6 +10,7 @@ import { CountryService } from 'src/app/services/country.service';
 import { RxStompService } from 'src/app/services/rx-stomp.service';
 import { SnackBarService } from 'src/app/services/snack-bar.service';
 import { UserService } from 'src/app/services/user.service';
+import { AuthService } from 'src/app/services/auth.service';
 import { DeleteAccountDialogComponent } from 'src/app/shared/delete-account-dialog/delete-account-dialog.component';
 import { PromptModalComponent } from 'src/app/shared/prompt-modal/prompt-modal.component';
 import { UpdateEmailModalComponent } from 'src/app/shared/update-email-modal/update-email-modal.component';
@@ -132,6 +133,7 @@ export class UserProfileSettingsComponent implements OnInit, OnDestroy {
     private store: Store,
     private actions$: Actions,
     private userService: UserService,
+    private authService: AuthService,
     private countryService: CountryService,
     private ngxService: NgxUiLoaderService,
     private snackBarService: SnackBarService,
@@ -781,7 +783,7 @@ export class UserProfileSettingsComponent implements OnInit, OnDestroy {
       .subscribe(() => {
         this.userService.deactivateAccount().subscribe({
           next: (response: any) => {
-            localStorage.removeItem('token');
+            this.authService.clearTokens();
             this.snackBarService.openSnackBar(response, '');
             this.router.navigate(['/home']);
           },

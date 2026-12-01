@@ -3,7 +3,6 @@ import { Component, OnDestroy, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { Store } from '@ngrx/store';
-import jwt_decode from 'jwt-decode';
 import { Subject, takeUntil } from 'rxjs';
 
 import { PaymentCode, PaymentCodeDiscountType, PaymentCodeRequest, PaymentCodeTargetType, PlanCodeRequest } from 'src/app/models/payment-code.model';
@@ -17,6 +16,7 @@ import { BypassCodeService, BypassCode } from 'src/app/services/bypass-code.serv
 import { SnackBarService } from 'src/app/services/snack-bar.service';
 import { PromptModalComponent } from 'src/app/shared/prompt-modal/prompt-modal.component';
 import { selectUser } from 'src/app/state/user/user.selector';
+import { AuthService } from 'src/app/services/auth.service';
 
 type Tab = 'review' | 'requests' | 'codes' | 'new' | 'planCodes';
 
@@ -100,6 +100,7 @@ export class PaymentCodesComponent implements OnInit, OnDestroy {
     private dialog: MatDialog,
     private bookingService: BookingService,
     private providerPackageService: ProviderPackageService,
+    private authService: AuthService,
   ) { }
 
   get isProvider(): boolean {
@@ -108,10 +109,7 @@ export class PaymentCodesComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
-    try {
-      const token = localStorage.getItem('token');
-      this.isSuperAdmin = !!token && (jwt_decode(token) as any)?.superAdmin === true;
-    } catch { this.isSuperAdmin = false; }
+    this.isSuperAdmin = this.authService.isSuperAdmin();
 
     this.store.select(selectUser).pipe(takeUntil(this.destroy$)).subscribe(u => this.user = u);
     this.tab = this.isSuperAdmin ? 'review' : 'codes';

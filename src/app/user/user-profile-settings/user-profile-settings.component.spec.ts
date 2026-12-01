@@ -10,6 +10,7 @@ import { NgxUiLoaderService } from 'ngx-ui-loader';
 
 import { UserProfileSettingsComponent } from './user-profile-settings.component';
 import { UserService } from 'src/app/services/user.service';
+import { AuthService } from 'src/app/services/auth.service';
 import { CountryService } from 'src/app/services/country.service';
 import { SnackBarService } from 'src/app/services/snack-bar.service';
 import { SidebarStateService } from 'src/app/services/sidebar-state.service';
@@ -24,7 +25,8 @@ describe('UserProfileSettingsComponent', () => {
   let store: MockStore;
 
   beforeEach(() => {
-    const userServiceSpy = jasmine.createSpyObj('UserService', ['updateUser', 'updateShowAchievements']);
+    const userServiceSpy = jasmine.createSpyObj('UserService', ['updateUser', 'updateShowAchievements', 'deactivateAccount']);
+    const authServiceSpy = jasmine.createSpyObj('AuthService', ['clearTokens']);
     const countryServiceSpy = jasmine.createSpyObj('CountryService', ['getCountries']);
     countryServiceSpy.getCountries.and.returnValue(of([]));
     const ngxServiceSpy = jasmine.createSpyObj('NgxUiLoaderService', ['start', 'stop']);
@@ -47,6 +49,7 @@ describe('UserProfileSettingsComponent', () => {
         provideMockStore(),
         { provide: Actions, useValue: new Subject() },
         { provide: UserService, useValue: userServiceSpy },
+        { provide: AuthService, useValue: authServiceSpy },
         { provide: CountryService, useValue: countryServiceSpy },
         { provide: NgxUiLoaderService, useValue: ngxServiceSpy },
         { provide: SnackBarService, useValue: snackbarSpy },

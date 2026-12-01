@@ -5,6 +5,7 @@ import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { environment } from 'src/environments/environment';
 
 import { UserService } from './user.service';
+import { AuthService } from './auth.service';
 import { ApiResponse } from '../models/Api.interface';
 import { AuthResponse } from '../models/Auth.interface';
 import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
@@ -12,6 +13,7 @@ import { logoutUser } from '../state/user/user.actions';
 
 describe('UserService', () => {
   let service: UserService;
+  let authService: AuthService;
   let httpMock: HttpTestingController;
   let store: MockStore;
 
@@ -21,6 +23,7 @@ describe('UserService', () => {
     providers: [provideHttpClient(withInterceptorsFromDi()), provideHttpClientTesting(), provideMockStore()]
 });
     service = TestBed.inject(UserService);
+    authService = TestBed.inject(AuthService);
     httpMock = TestBed.inject(HttpTestingController);
     store = TestBed.inject(MockStore);
   });
@@ -34,21 +37,20 @@ describe('UserService', () => {
   });
 
   // GN-49: the navbar/sidebar could show the PREVIOUS user's data after a logout, because the
-  // NgRx `user` state was never reset -- only localStorage tokens were cleared.
+  // NgRx `user` state was never reset -- only the cached session was cleared.
   describe('logout', () => {
     beforeEach(() => {
-      localStorage.setItem('token', 'old-access');
-      localStorage.setItem('refresh_token', 'old-refresh');
+      authService.cacheSession({ id: 1, email: 'a@b.co', role: 'user' });
       localStorage.setItem('todaysTodo', 'something');
     });
 
-    it('clears the stored tokens and dispatches logoutUser() to reset the NgRx user state', () => {
+    it('tells the server to end the session, clears the cached profile, and dispatches logoutUser() to reset the NgRx user state', () => {
       const dispatchSpy = spyOn(store, 'dispatch');
 
       service.logout();
 
-      expect(localStorage.getItem('token')).toBeNull();
-      expect(localStorage.getItem('refresh_token')).toBeNull();
+      httpMock.expectOne(req => req.url.endsWith('/user/logout')).flush({});
+      expect(authService.hasSession()).toBeFalse();
       expect(localStorage.getItem('todaysTodo')).toBeNull();
       expect(dispatchSpy).toHaveBeenCalledWith(logoutUser());
     });
@@ -122,33 +124,34 @@ describe('UserService', () => {
     const fiftyNineMinutes = 59 * 60 * 1000;
 
     beforeEach(() => {
-      localStorage.setItem('token', 'old-access');
-      localStorage.setItem('refresh_token', 'old-refresh');
+      authService.cacheSession({ id: 1, email: 'a@b.co', role: 'user' });
     });
 
-    afterEach(() => {
-      localStorage.removeItem('token');
-      localStorage.removeItem('refresh_token');
-    });
-
-    it('stores the refreshed tokens from the response body', fakeAsync(() => {
+    it('caches the refreshed user from the response body', fakeAsync(() => {
       service.startRefreshTokenTimer();
       tick(fiftyNineMinutes);
       httpMock.expectOne(r => r.url.endsWith('/user/refreshToken'))
-        .flush({ data: { accessToken: 'new-access', refreshToken: 'new-refresh' } });
+        .flush({ success: true, data: { accessToken: null, refreshToken: null, user: { id: 1, email: 'a@b.co', role: 'trainer' } } });
 
-      expect(localStorage.getItem('token')).toBe('new-access');
-      expect(localStorage.getItem('refresh_token')).toBe('new-refresh');
+      expect(authService.getCurrentUserRole()).toBe('trainer');
     }));
 
-    it('keeps the current tokens when the backend rejects the refresh', fakeAsync(() => {
+    it('keeps the current cached profile when the backend rejects the refresh', fakeAsync(() => {
       service.startRefreshTokenTimer();
       tick(fiftyNineMinutes);
       httpMock.expectOne(r => r.url.endsWith('/user/refreshToken'))
-        .flush({ data: { accessToken: null, refreshToken: null } });
+        .flush({ success: false, data: null });
 
-      expect(localStorage.getItem('token')).toBe('old-access');
-      expect(localStorage.getItem('refresh_token')).toBe('old-refresh');
+      expect(authService.getCurrentUserRole()).toBe('user');
+    }));
+
+    it('makes no refresh call at all with no cached session to refresh', fakeAsync(() => {
+      authService.clearTokens();
+
+      service.startRefreshTokenTimer();
+      tick(fiftyNineMinutes);
+
+      httpMock.expectNone(r => r.url.endsWith('/user/refreshToken'));
     }));
   });
 });

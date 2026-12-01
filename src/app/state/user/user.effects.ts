@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { Actions, createEffect, ofType } from '@ngrx/effects';
 import { UserService } from '../../services/user.service';
+import { AuthService } from '../../services/auth.service';
 import * as UserActions from './user.actions';
 import { catchError, map, mergeMap, of } from 'rxjs';
 
@@ -9,7 +10,8 @@ export class UserEffects {
 
   constructor(
     private actions$: Actions,
-    private userService: UserService
+    private userService: UserService,
+    private authService: AuthService
   ) {}
 
   // LOAD USER + REFRESH
@@ -36,9 +38,10 @@ export class UserEffects {
       mergeMap(({ data }) =>
         this.userService.login(data).pipe(
           map(res => {
-            // STORE TOKENS
-            localStorage.setItem('token', res.data.accessToken);
-            localStorage.setItem('refresh_token', res.data.refreshToken);
+            // The access/refresh tokens are in an HttpOnly cookie the backend just set on this
+            // same response (security hardening, Dec 2026) -- nothing left to store here, just
+            // cache the non-secret identity fields the UI needs.
+            if (res?.success) this.authService.cacheSession(res.data?.user);
 
             return UserActions.loginUserSuccess({ response: res });
           }),
@@ -57,8 +60,7 @@ export class UserEffects {
     this.actions$.pipe(
       ofType(UserActions.logoutUser),
       map(() => {
-        localStorage.removeItem('token');
-        localStorage.removeItem('refresh_token');
+        this.authService.clearTokens();
         return UserActions.loadUser(); // reset state
       })
     )
@@ -69,8 +71,7 @@ export class UserEffects {
     this.actions$.pipe(
       ofType(UserActions.tokenExpired),
       map(() => {
-        localStorage.removeItem('token');
-        localStorage.removeItem('refresh_token');
+        this.authService.clearTokens();
         return UserActions.logoutUser();
       })
     )

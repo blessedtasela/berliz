@@ -6,6 +6,7 @@ import { NgxUiLoaderService } from 'ngx-ui-loader';
 import { ForgotPasswordModalComponent } from 'src/app/dashboard/user/forgot-password-modal/forgot-password-modal.component';
 import { SnackBarService } from 'src/app/services/snack-bar.service';
 import { UserService } from 'src/app/services/user.service';
+import { AuthService } from 'src/app/services/auth.service';
 import { SocialAuthService } from 'src/app/services/social-auth.service';
 import { emailExtensionValidator, genericError, passwordMatchValidator } from 'src/validators/form-validators.module';
 
@@ -34,6 +35,7 @@ export class QuickSignupComponent implements AfterViewInit {
     private route: ActivatedRoute,
     private dialog: MatDialog,
     private userService: UserService,
+    private authService: AuthService,
     private ngxService: NgxUiLoaderService,
     private snackBarService: SnackBarService,
     private socialAuthService: SocialAuthService) {
@@ -161,15 +163,16 @@ export class QuickSignupComponent implements AfterViewInit {
 
   private handleSocialAuthResponse(response: any): void {
     this.ngxService.stop();
-    const auth = response?.data;
-    if (!auth?.accessToken) {
+    // A successful web sign-in has no accessToken in the body anymore -- it's in an HttpOnly
+    // cookie the backend just set (security hardening, Dec 2026) -- so the ApiResponse's own
+    // flag is the real success signal now.
+    if (!response?.success) {
       this.responseMessage = response?.message || genericError;
       this.submitError = this.responseMessage;
       return;
     }
 
-    localStorage.setItem('token', auth.accessToken);
-    localStorage.setItem('refresh_token', auth.refreshToken);
+    this.authService.cacheSession(response?.data?.user);
     this.userService.startRefreshTokenTimer();
     this.responseMessage = response?.message;
     this.snackBarService.openSnackBar(this.responseMessage, '');
