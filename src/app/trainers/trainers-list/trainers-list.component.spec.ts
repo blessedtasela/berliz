@@ -34,4 +34,26 @@ describe('TrainersListComponent', () => {
   it('should create', () => {
     expect(component).toBeTruthy();
   });
+
+  /**
+   * photoSrc() used to force the whole PhotoResponse object through a base64-only memoizer
+   * (typeof check always failed on an object) -- every trainer's card showed no photo at all,
+   * uploaded or not. This locks in the real fix: resolve the Strapi URL directly.
+   */
+  describe('photoSrc', () => {
+    it('resolves a real photo URL from the trainer\'s PhotoResponse', () => {
+      const trainer: any = { id: 1, photoResponse: { photoUrl: '/uploads/trainer-1.jpg' } };
+      expect(component.photoSrc(trainer)).toContain('/uploads/trainer-1.jpg');
+    });
+
+    it('falls back to the placeholder icon, not null, when there is no photo', () => {
+      const trainer: any = { id: 2, photoResponse: null };
+      expect(component.photoSrc(trainer)).toBe('assets/icons/user.png');
+    });
+
+    it('passes an already-absolute URL straight through', () => {
+      const trainer: any = { id: 3, photoResponse: { photoUrl: 'https://media.berliz.fitness/trainer-3.jpg' } };
+      expect(component.photoSrc(trainer)).toBe('https://media.berliz.fitness/trainer-3.jpg');
+    });
+  });
 });
