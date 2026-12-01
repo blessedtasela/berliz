@@ -1,8 +1,10 @@
 import { NgModule } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
 import { IconsModule } from 'src/app/icons/icons.module';
 import { LoadErrorComponent } from 'src/app/shared/load-error/load-error.component';
+import { AdminSearchModule } from 'src/app/shared/admin-search/admin-search.module';
 
 import { BillingComponent } from './billing/billing.component';
 import { BillingOverviewComponent } from './billing-overview/billing-overview.component';
@@ -18,8 +20,10 @@ import { ConnectAccountsListComponent } from './connect-accounts-list/connect-ac
   ],
   imports: [
     CommonModule,
+    FormsModule,
     IconsModule,
     LoadErrorComponent,
+    AdminSearchModule,
     RouterModule.forChild([
       { path: '', component: BillingComponent },
     ])

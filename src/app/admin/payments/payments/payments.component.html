@@ -2,6 +2,10 @@
 <app-admin-search [selector]="selectPayments" [fields]="paymentSearchFields"
     placeholder="Search payments..." (results)="handleSearchResults($event)" (queryActive)="onQueryActive($event)"></app-admin-search>
 <app-load-error *ngIf="!loading && loadError && paymentsData.length === 0" title="Couldn't load payments" [message]="loadError" (retry)="retryLoad()"></app-load-error>
+<!-- Previously went straight from blank to a full table with no loading indicator at all (same gap GN-73 fixed on Users). -->
+<div *ngIf="loading && paymentsData.length === 0" class="flex items-center justify-center py-10" data-testid="payments-loading">
+  <i-feather name="loader" class="text-gray-300 dark:text-gray-600 animate-spin" style="width:24px;height:24px;"></i-feather>
+</div>
 <ng-container *ngIf="paymentsData.length > 0 || (!loading && !loadError)">
 <app-payments-header [paymentsData]="paymentsData" [totalPayments]="totalPayments"
     [paymentsLength]="paymentsLength"></app-payments-header>

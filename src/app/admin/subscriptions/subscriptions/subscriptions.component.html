@@ -2,6 +2,10 @@
 <app-admin-search [selector]="selectSubscriptions" [fields]="subscriptionSearchFields"
     placeholder="Search subscriptions..." (results)="handleSearchResults($event)" (queryActive)="onQueryActive($event)"></app-admin-search>
 <app-load-error *ngIf="!loading && loadError && subscriptionsData.length === 0" title="Couldn't load subscriptions" [message]="loadError" (retry)="retryLoad()"></app-load-error>
+<!-- Previously went straight from blank to a full table with no loading indicator at all (same gap GN-73 fixed on Users). -->
+<div *ngIf="loading && subscriptionsData.length === 0" class="flex items-center justify-center py-10" data-testid="subscriptions-loading">
+  <i-feather name="loader" class="text-gray-300 dark:text-gray-600 animate-spin" style="width:24px;height:24px;"></i-feather>
+</div>
 <ng-container *ngIf="subscriptionsData.length > 0 || (!loading && !loadError)">
 <app-subscriptions-header [subscriptionsData]="subscriptionsData" [totalSubscriptions]="totalSubscriptions"
     [subscriptionsLength]="subscriptionsLength"></app-subscriptions-header>

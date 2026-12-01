@@ -9,6 +9,7 @@ import { PromptModalComponent } from 'src/app/shared/prompt-modal/prompt-modal.c
 import { PayoutService } from 'src/app/services/payout.service';
 import { SnackBarService } from 'src/app/services/snack-bar.service';
 import { watchLoadError } from 'src/app/shared/load-error/load-error-tracker';
+import { AdminSearchField } from 'src/app/shared/admin-search/admin-search-field.interface';
 import {
   loadAllPayouts, loadAllPayoutsFailure, loadAllPayoutsSuccess,
   payOutViaStripe, payOutViaStripeFailure, payOutViaStripeSuccess,
@@ -25,12 +26,26 @@ import { selectAllPayouts, selectPayoutLoading } from 'src/app/state/payout/payo
 })
 export class PayoutsListComponent implements OnInit, OnDestroy {
   payouts: Payout[] = [];
+  /** Unfiltered count, for the "Showing X of Y" line -- matches the other four admin list pages. */
+  totalPayouts = 0;
+  payoutsLength = 0;
+  /** GN-125: true while the search box has a non-blank query, so the empty-state can tell "genuinely empty" apart from "query matched nothing" -- same convention as users/bookings/payments/subscriptions. */
+  hasActiveQuery = false;
+  selectedSortOption = 'date';
   loading = false;
   loadError: string | null = null;
   /** The payout currently mid "Pay out" call, so only its own button shows a spinner/disabled state. */
   payingId: number | null = null;
   /** The payout currently mid "Recalculate" call. */
   recalculatingId: number | null = null;
+
+  readonly selectAllPayouts = selectAllPayouts;
+  readonly payoutSearchFields: AdminSearchField<Payout>[] = [
+    { value: 'provider', label: 'Provider', accessor: p => p.trainerName || p.centerName || '' },
+    { value: 'status', label: 'Status', accessor: p => p.status },
+    { value: 'stripeTransferId', label: 'Stripe transfer', accessor: p => p.stripeTransferId || '' },
+    { value: 'id', label: 'Payout id', accessor: p => p.id?.toString() },
+  ];
 
   /** PY-22: the weekly automatic payout job's schedule/last-run status, for the admin card below the table. Null while loading or if the fetch fails -- the table itself still works either way. */
   scheduleStatus: PayoutScheduleStatus | null = null;
@@ -51,7 +66,11 @@ export class PayoutsListComponent implements OnInit, OnDestroy {
     this.loadScheduleStatus();
 
     this.store.select(selectAllPayouts).pipe(takeUntil(this.destroy$))
-      .subscribe(payouts => this.payouts = payouts ?? []);
+      .subscribe(payouts => {
+        this.payouts = payouts ?? [];
+        this.totalPayouts = this.payouts.length;
+        this.payoutsLength = this.payouts.length;
+      });
 
     this.store.select(selectPayoutLoading).pipe(takeUntil(this.destroy$))
       .subscribe(loading => this.loading = loading);
@@ -84,6 +103,45 @@ export class PayoutsListComponent implements OnInit, OnDestroy {
 
   retryLoad(): void {
     this.store.dispatch(loadAllPayouts());
+  }
+
+  handleSearchResults(results: Payout[]): void {
+    this.payouts = results;
+    this.totalPayouts = results.length;
+  }
+
+  onQueryActive(active: boolean): void {
+    this.hasActiveQuery = active;
+  }
+
+  onSortOptionChange(event: any): void {
+    this.selectedSortOption = event.target.value;
+    this.sortPayoutsData();
+  }
+
+  private sortPayoutsData(): void {
+    switch (this.selectedSortOption) {
+      case 'date':
+        this.payouts.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+        break;
+      case 'provider':
+        this.payouts.sort((a, b) => this.providerName(a).localeCompare(this.providerName(b)));
+        break;
+      case 'status':
+        this.payouts.sort((a, b) => a.status.localeCompare(b.status));
+        break;
+      case 'payoutAmount':
+        this.payouts.sort((a, b) => a.payoutAmount - b.payoutAmount);
+        break;
+      case 'id':
+        this.payouts.sort((a, b) => a.id - b.id);
+        break;
+      case 'lastUpdate':
+        this.payouts.sort((a, b) => new Date(a.lastUpdate).getTime() - new Date(b.lastUpdate).getTime());
+        break;
+      default:
+        break;
+    }
   }
 
   /** PY-22: admin-visible proof the automatic job is actually running -- tells "still PENDING"
