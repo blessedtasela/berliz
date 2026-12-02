@@ -321,9 +321,11 @@ export class UserService {
   }
 
   /**
-   * Public, unauthenticated member directory. Only users with profileVisibility
-   * "public" are ever returned. `search` matches first/last name substring;
-   * `role` is an exact (case-insensitive) match. Both optional.
+   * GN-118: signed-in member directory (backs Connections' "Find people" search, the dashboard
+   * members list, and @mention autocomplete) -- requires authentication despite the name, and no
+   * longer filters by profileVisibility: "private" hides a profile from the anonymous public web,
+   * not from other signed-in members. `search` matches first/last name substring; `role` is an
+   * exact (case-insensitive) match. Both optional.
    */
   getPublicDirectory(search?: string | null, role?: string | null): Observable<ApiResponse<PublicDirectoryEntry[]>> {
     let params = new HttpParams();
