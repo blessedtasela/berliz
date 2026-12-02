@@ -32,15 +32,28 @@ describe('AvatarComponent', () => {
     expect(component.initials).toBe('JL');
   });
 
-  it('initials falls back to a single letter for a one-word name, and "?" for no name', () => {
+  it('initials falls back to a single letter for a one-word name, and empty for no name', () => {
     component.name = 'Cher';
     expect(component.initials).toBe('C');
 
     component.name = '';
-    expect(component.initials).toBe('?');
+    expect(component.initials).toBe('');
 
     component.name = undefined as any;
-    expect(component.initials).toBe('?');
+    expect(component.initials).toBe('');
+  });
+
+  /** GN-120: a user with no photo and no derivable name used to render a literal "?" --
+   *  the owner's rule is the default person icon for a missing photo, never "?". */
+  it('shows the default person icon instead of "?" when there is no photo and no name', () => {
+    component.photo = null;
+    component.name = '';
+    fixture.detectChanges();
+
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.textContent?.trim()).not.toContain('?');
+    const img: HTMLImageElement | null = el.querySelector('img');
+    expect(img?.src).toContain('assets/icons/user.png');
   });
 
   // Regression: a photo that fails to load (corrupt/invalid data) used to

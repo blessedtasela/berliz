@@ -19,7 +19,13 @@ import { memoizePhotoUri } from '../photo-lightbox/photo-data-uri';
       [ngClass]="borderClass"
       [style.width.px]="size" [style.height.px]="size" />
     <ng-template #initialsFallback>
-      <div class="rounded-full flex items-center justify-center font-bold shrink-0 border"
+      <!-- GN-120: no "?" placeholder -- a name we can't derive even one letter from
+           (blank/missing) falls back to the standard default-person icon instead. -->
+      <img *ngIf="!initials" src="assets/icons/user.png" alt=""
+        class="rounded-full object-cover object-top border shrink-0"
+        [ngClass]="borderClass"
+        [style.width.px]="size" [style.height.px]="size" />
+      <div *ngIf="initials" class="rounded-full flex items-center justify-center font-bold shrink-0 border"
         [ngClass]="borderClass"
         [style.width.px]="size" [style.height.px]="size"
         [style.font-size.px]="size * 0.4">
@@ -54,10 +60,12 @@ export class AvatarComponent implements OnChanges {
     if (changes['photo']) this.photoFailed = false;
   }
 
+  /** GN-120: empty string (not "?") when no letter can be derived -- the template falls
+   *  back to the standard default-person icon in that case instead of a "?" placeholder. */
   get initials(): string {
     const parts = (this.name ?? '').trim().split(/\s+/).filter(Boolean);
     const first = parts[0]?.charAt(0) ?? '';
     const last = parts.length > 1 ? parts[parts.length - 1].charAt(0) : '';
-    return (first + last).toUpperCase() || '?';
+    return (first + last).toUpperCase();
   }
 }
