@@ -7,6 +7,7 @@ import { SnackBarService } from 'src/app/services/snack-bar.service';
 import { PartnerFormComponent } from 'src/app/shared/partner-form/partner-form.component';
 import { PromptModalComponent } from 'src/app/shared/prompt-modal/prompt-modal.component';
 import { AuthRedirectService } from 'src/app/services/auth-redirect.service';
+import { AuthService } from 'src/app/services/auth.service';
 import { loadUser } from 'src/app/state/user/user.actions';
 import { selectUser } from 'src/app/state/user/user.selector';
 
@@ -36,6 +37,7 @@ export class CenterPartnerFormComponent implements OnInit {
     private snackBar: SnackBarService,
     private dialog: MatDialog,
     private authRedirect: AuthRedirectService,
+    private authService: AuthService,
   ) { }
 
   ngOnInit(): void {
@@ -51,9 +53,14 @@ export class CenterPartnerFormComponent implements OnInit {
   // ── Modal open / close ────────────────────────────────────────────────────
 
   openPartnerForm(): void {
-    const userEmail = this.user?.email;
-
-    if (!userEmail) {
+    // GN: gating on this.user (populated once the async loadUser() round-trip from ngOnInit
+    // settles) raced a signed-in visitor who clicked right after the page loaded -- the store
+    // slice was still empty, so they briefly saw the "log in to apply" prompt despite already
+    // being logged in. hasSession() is synchronous (reads the token, same convention
+    // AuthService documents for every other hard login gate), so it's correct the instant this
+    // page is interactive. getCurrentUserEmail() decodes that same token for the email in the
+    // same case, rather than waiting on this.user to catch up.
+    if (!this.authService.hasSession()) {
       const loginDialogRef = this.dialog.open(PromptModalComponent, {
         width: '400px',
         maxWidth: '95vw',
@@ -74,6 +81,8 @@ export class CenterPartnerFormComponent implements OnInit {
       });
       return;
     }
+
+    const userEmail = this.user?.email ?? this.authService.getCurrentUserEmail() ?? '';
 
     const dialogRef = this.dialog.open(PartnerFormComponent, {
       width: '496px',
