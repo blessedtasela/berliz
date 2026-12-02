@@ -595,6 +595,17 @@ describe('BookingPageComponent profile completeness (BK-40)', () => {
     expect(page.submitError).toBe('That slot was just taken.');
   });
 
+  /** GN-27 made GlobalExceptionHandler append " Reference: ERR-XXXXXXXX" to every 403's message
+   *  -- this real-world shape (not the bare constant the other test above uses) is what broke
+   *  the prompt silently until isProfileIncompleteError switched to startsWith. */
+  it('still shows the completion prompt when the backend appends its " Reference: ..." suffix (GN-27)', () => {
+    page.handleCreateBookingFailure('Add your name and a profile photo before sending a request. Reference: ERR-A1B2C3D4');
+
+    expect(page.submitting).toBeFalse();
+    expect(page.showProfileIncompletePrompt).toBeTrue();
+    expect(page.submitError).toBeNull();
+  });
+
   it('goToCompleteProfile sends the client to the profile editor', () => {
     page.goToCompleteProfile();
     expect(navigate).toHaveBeenCalledWith(['/dashboard/profile/edit']);
