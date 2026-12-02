@@ -1,7 +1,7 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { environment } from 'src/environments/environment';
-import { ApiResponse } from '../models/Api.interface';
+import { ApiResponse, PagedResponse } from '../models/Api.interface';
 import { Payout, PayoutScheduleStatus } from '../models/payout.model';
 
 @Injectable({
@@ -21,6 +21,20 @@ export class PayoutService {
   /** Admin only — every payout across the marketplace. */
   getAllPayouts() {
     return this.httpClient.get<ApiResponse<Payout[]>>(this.url + "/payout/getAllPayouts");
+  }
+
+  /** GN-117: paginated/sorted counterpart for the admin table's default (no active search) view
+   *  -- getAllPayouts() stays as the full-table fetch the search box falls back to while a query
+   *  is active. `sort` is one of "date" (default), "status", "payoutAmount", "id", "lastUpdate",
+   *  "provider"; `dir` ("asc"|"desc") optionally overrides that field's own default direction. */
+  getPayoutsPaged(page: number, size: number, sort?: string, dir?: string) {
+    let params = new HttpParams().set('page', page).set('size', size);
+    if (sort) params = params.set('sort', sort);
+    if (dir) params = params.set('dir', dir);
+    return this.httpClient.get<ApiResponse<PagedResponse<Payout>>>(
+      this.url + "/payout/getAllPayoutsPaged",
+      { params }
+    );
   }
 
   /** Paid sessions that haven't happened yet -- projected (status "UPCOMING"), not a real Payout row. */

@@ -5,6 +5,7 @@ import { RouterModule } from '@angular/router';
 import { IconsModule } from 'src/app/icons/icons.module';
 import { LoadErrorComponent } from 'src/app/shared/load-error/load-error.component';
 import { AdminSearchModule } from 'src/app/shared/admin-search/admin-search.module';
+import { AdminPaginationModule } from 'src/app/shared/admin-pagination/admin-pagination.module';
 
 import { BillingComponent } from './billing/billing.component';
 import { BillingOverviewComponent } from './billing-overview/billing-overview.component';
@@ -24,6 +25,7 @@ import { ConnectAccountsListComponent } from './connect-accounts-list/connect-ac
     IconsModule,
     LoadErrorComponent,
     AdminSearchModule,
+    AdminPaginationModule,
     RouterModule.forChild([
       { path: '', component: BillingComponent },
     ])

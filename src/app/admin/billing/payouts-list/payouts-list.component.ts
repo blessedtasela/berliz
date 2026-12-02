@@ -10,6 +10,7 @@ import { PayoutService } from 'src/app/services/payout.service';
 import { SnackBarService } from 'src/app/services/snack-bar.service';
 import { watchLoadError } from 'src/app/shared/load-error/load-error-tracker';
 import { AdminSearchField } from 'src/app/shared/admin-search/admin-search-field.interface';
+import { genericError } from 'src/validators/form-validators.module';
 import {
   loadAllPayouts, loadAllPayoutsFailure, loadAllPayoutsSuccess,
   payOutViaStripe, payOutViaStripeFailure, payOutViaStripeSuccess,
@@ -38,6 +39,33 @@ export class PayoutsListComponent implements OnInit, OnDestroy {
   payingId: number | null = null;
   /** The payout currently mid "Recalculate" call. */
   recalculatingId: number | null = null;
+
+  /** GN-117: real server-side pagination for the default (no search) browse view. `payouts`/
+   *  `totalPayouts`/`payoutsLength` above stay exactly as the full-list search-fallback they were. */
+  pagedPayouts: Payout[] = [];
+  pagedTotalElements = 0;
+  pagedTotalPages = 0;
+  pagedPage = 0;
+  pagedPageSize = 25;
+  pagedSort = 'date';
+  pagedLoading = false;
+  pagedLoadError: string | null = null;
+
+  /** True whenever the full unpaginated list (not a single page) must drive the table -- active search. */
+  get useFullList(): boolean {
+    return this.hasActiveQuery;
+  }
+
+  /** The rows actually on screen right now -- `payouts` while searching, `pagedPayouts` otherwise.
+   *  This single template binds to this (and the two getters below) instead of duplicating the
+   *  table markup per mode, since this component has no separate header/list split to swap. */
+  get displayPayouts(): Payout[] {
+    return this.useFullList ? this.payouts : this.pagedPayouts;
+  }
+
+  get displayLoading(): boolean {
+    return this.useFullList ? this.loading : this.pagedLoading;
+  }
 
   readonly selectAllPayouts = selectAllPayouts;
   readonly payoutSearchFields: AdminSearchField<Payout>[] = [
@@ -78,6 +106,9 @@ export class PayoutsListComponent implements OnInit, OnDestroy {
     this.actions$.pipe(ofType(payOutViaStripeSuccess), takeUntil(this.destroy$)).subscribe(({ response }) => {
       this.payingId = null;
       this.snackBar.openSnackBar(response?.message || 'Payout sent', '');
+      // GN-117: this only updates the store the full-list fallback reads from -- re-fetch the
+      // current page too, since `pagedPayouts` isn't backed by the store.
+      if (!this.useFullList) this.fetchPagedPayouts();
     });
 
     this.actions$.pipe(ofType(payOutViaStripeFailure), takeUntil(this.destroy$)).subscribe(({ error }) => {
@@ -88,12 +119,47 @@ export class PayoutsListComponent implements OnInit, OnDestroy {
     this.actions$.pipe(ofType(recalculatePayoutSuccess), takeUntil(this.destroy$)).subscribe(({ response }) => {
       this.recalculatingId = null;
       this.snackBar.openSnackBar(response?.message || 'Payout recalculated', '');
+      if (!this.useFullList) this.fetchPagedPayouts();
     });
 
     this.actions$.pipe(ofType(recalculatePayoutFailure), takeUntil(this.destroy$)).subscribe(({ error }) => {
       this.recalculatingId = null;
       this.snackBar.openSnackBar(error, 'error');
     });
+
+    this.fetchPagedPayouts();
+  }
+
+  retryPagedLoad(): void {
+    this.fetchPagedPayouts();
+  }
+
+  fetchPagedPayouts(): void {
+    this.pagedLoading = true;
+    this.pagedLoadError = null;
+    this.payoutService.getPayoutsPaged(this.pagedPage, this.pagedPageSize, this.pagedSort).subscribe({
+      next: (res) => {
+        this.pagedLoading = false;
+        this.pagedPayouts = res.data.content;
+        this.pagedTotalElements = res.data.totalElements;
+        this.pagedTotalPages = res.data.totalPages;
+      },
+      error: (error) => {
+        this.pagedLoading = false;
+        this.pagedLoadError = error?.error?.message || genericError;
+      }
+    });
+  }
+
+  onPageChange(page: number): void {
+    this.pagedPage = page;
+    this.fetchPagedPayouts();
+  }
+
+  onPageSizeChange(size: number): void {
+    this.pagedPageSize = size;
+    this.pagedPage = 0;
+    this.fetchPagedPayouts();
   }
 
   ngOnDestroy(): void {
@@ -111,7 +177,14 @@ export class PayoutsListComponent implements OnInit, OnDestroy {
   }
 
   onQueryActive(active: boolean): void {
+    const wasActive = this.hasActiveQuery;
     this.hasActiveQuery = active;
+    // Search just cleared -- the paged view is about to take back over, so start it fresh at page 0
+    // rather than showing whatever page it was last left on, possibly minutes/entities ago.
+    if (wasActive && !active) {
+      this.pagedPage = 0;
+      this.fetchPagedPayouts();
+    }
   }
 
   onSortOptionChange(event: any): void {
@@ -119,25 +192,29 @@ export class PayoutsListComponent implements OnInit, OnDestroy {
     this.sortPayoutsData();
   }
 
+  /** Sorts whichever array `displayPayouts` is currently showing -- `payouts` while searching,
+   *  `pagedPayouts` otherwise. Only ever sorts the rows already on screen (client-side, same as
+   *  before pagination existed); it does not ask the server to re-sort the other pages. */
   private sortPayoutsData(): void {
+    const data = this.useFullList ? this.payouts : this.pagedPayouts;
     switch (this.selectedSortOption) {
       case 'date':
-        this.payouts.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+        data.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
         break;
       case 'provider':
-        this.payouts.sort((a, b) => this.providerName(a).localeCompare(this.providerName(b)));
+        data.sort((a, b) => this.providerName(a).localeCompare(this.providerName(b)));
         break;
       case 'status':
-        this.payouts.sort((a, b) => a.status.localeCompare(b.status));
+        data.sort((a, b) => a.status.localeCompare(b.status));
         break;
       case 'payoutAmount':
-        this.payouts.sort((a, b) => a.payoutAmount - b.payoutAmount);
+        data.sort((a, b) => a.payoutAmount - b.payoutAmount);
         break;
       case 'id':
-        this.payouts.sort((a, b) => a.id - b.id);
+        data.sort((a, b) => a.id - b.id);
         break;
       case 'lastUpdate':
-        this.payouts.sort((a, b) => new Date(a.lastUpdate).getTime() - new Date(b.lastUpdate).getTime());
+        data.sort((a, b) => new Date(a.lastUpdate).getTime() - new Date(b.lastUpdate).getTime());
         break;
       default:
         break;

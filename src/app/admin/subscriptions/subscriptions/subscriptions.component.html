@@ -7,8 +7,26 @@
   <i-feather name="loader" class="text-gray-300 dark:text-gray-600 animate-spin" style="width:24px;height:24px;"></i-feather>
 </div>
 <ng-container *ngIf="subscriptionsData.length > 0 || (!loading && !loadError)">
-<app-subscriptions-header [subscriptionsData]="subscriptionsData" [totalSubscriptions]="totalSubscriptions"
-    [subscriptionsLength]="subscriptionsLength"></app-subscriptions-header>
-<app-subscriptions-list [subscriptionsData]="subscriptionsData"
-    [totalSubscriptions]="totalSubscriptions" [hasActiveQuery]="hasActiveQuery"></app-subscriptions-list>
+  <!-- GN-117: active search falls back to the full unpaginated list exactly as before pagination
+       existed. Otherwise, the default browse view: one page at a time from the server. -->
+  <ng-container *ngIf="useFullList; else pagedView">
+    <app-subscriptions-header [subscriptionsData]="subscriptionsData" [totalSubscriptions]="totalSubscriptions"
+        [subscriptionsLength]="subscriptionsLength"></app-subscriptions-header>
+    <app-subscriptions-list [subscriptionsData]="subscriptionsData"
+        [totalSubscriptions]="totalSubscriptions" [hasActiveQuery]="hasActiveQuery" (dataChanged)="onSubscriptionsListChanged()"></app-subscriptions-list>
+  </ng-container>
+  <ng-template #pagedView>
+    <app-load-error *ngIf="!pagedLoading && pagedLoadError && pagedSubscriptions.length === 0" title="Couldn't load subscriptions" [message]="pagedLoadError" (retry)="retryPagedLoad()"></app-load-error>
+    <div *ngIf="pagedLoading && pagedSubscriptions.length === 0" class="flex items-center justify-center py-10" data-testid="subscriptions-paged-loading">
+      <i-feather name="loader" class="text-gray-300 dark:text-gray-600 animate-spin" style="width:24px;height:24px;"></i-feather>
+    </div>
+    <ng-container *ngIf="pagedSubscriptions.length > 0 || (!pagedLoading && !pagedLoadError)">
+      <app-subscriptions-header [subscriptionsData]="pagedSubscriptions" [totalSubscriptions]="pagedTotalElements"
+          [subscriptionsLength]="pagedSubscriptions.length"></app-subscriptions-header>
+      <app-subscriptions-list [subscriptionsData]="pagedSubscriptions"
+          [totalSubscriptions]="pagedTotalElements" [hasActiveQuery]="hasActiveQuery" (dataChanged)="onSubscriptionsListChanged()"></app-subscriptions-list>
+      <app-admin-pagination [page]="pagedPage" [totalPages]="pagedTotalPages" [totalElements]="pagedTotalElements" [pageSize]="pagedPageSize" [loading]="pagedLoading"
+        (pageChange)="onPageChange($event)" (pageSizeChange)="onPageSizeChange($event)"></app-admin-pagination>
+    </ng-container>
+  </ng-template>
 </ng-container>

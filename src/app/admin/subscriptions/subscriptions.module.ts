@@ -14,6 +14,7 @@ import { IconsModule } from 'src/app/icons/icons.module';
 import { NavbarModule } from 'src/app/navbar/navbar.module';
 import { UserHoverCardComponent } from 'src/app/shared/user-hover-card/user-hover-card.component';
 import { AdminSearchModule } from 'src/app/shared/admin-search/admin-search.module';
+import { AdminPaginationModule } from 'src/app/shared/admin-pagination/admin-pagination.module';
 import { AuthGuard } from 'src/app/services/auth.guard';
 import { RoleGuard } from 'src/app/services/role.guard';
 import { ClickablePhotoDirective } from 'src/app/shared/photo-lightbox/clickable-photo.directive';
@@ -46,6 +47,7 @@ import { PageHeaderComponent } from 'src/app/shared/page-header/page-header.comp
     IconsModule,
     UserHoverCardComponent,
     AdminSearchModule,
+    AdminPaginationModule,
     RouterModule.forChild([
       { path: '', component: SubscriptionsComponent },
       { path: ':id', component: SubscriptionDetailPageComponent, canActivate: [AuthGuard, RoleGuard], data: { breadcrumb: 'Subscription Details', expectedRole: ['admin'] } },

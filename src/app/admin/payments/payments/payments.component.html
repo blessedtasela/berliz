@@ -7,7 +7,24 @@
   <i-feather name="loader" class="text-gray-300 dark:text-gray-600 animate-spin" style="width:24px;height:24px;"></i-feather>
 </div>
 <ng-container *ngIf="paymentsData.length > 0 || (!loading && !loadError)">
-<app-payments-header [paymentsData]="paymentsData" [totalPayments]="totalPayments"
-    [paymentsLength]="paymentsLength"></app-payments-header>
-<app-payments-list [paymentsData]="paymentsData" [totalPayments]="totalPayments" [hasActiveQuery]="hasActiveQuery"></app-payments-list>
+  <!-- GN-117: active search falls back to the full unpaginated list exactly as before pagination
+       existed. Otherwise, the default browse view: one page at a time from the server. -->
+  <ng-container *ngIf="useFullList; else pagedView">
+    <app-payments-header [paymentsData]="paymentsData" [totalPayments]="totalPayments"
+        [paymentsLength]="paymentsLength"></app-payments-header>
+    <app-payments-list [paymentsData]="paymentsData" [totalPayments]="totalPayments" [hasActiveQuery]="hasActiveQuery" (dataChanged)="onPaymentsListChanged()"></app-payments-list>
+  </ng-container>
+  <ng-template #pagedView>
+    <app-load-error *ngIf="!pagedLoading && pagedLoadError && pagedPayments.length === 0" title="Couldn't load payments" [message]="pagedLoadError" (retry)="retryPagedLoad()"></app-load-error>
+    <div *ngIf="pagedLoading && pagedPayments.length === 0" class="flex items-center justify-center py-10" data-testid="payments-paged-loading">
+      <i-feather name="loader" class="text-gray-300 dark:text-gray-600 animate-spin" style="width:24px;height:24px;"></i-feather>
+    </div>
+    <ng-container *ngIf="pagedPayments.length > 0 || (!pagedLoading && !pagedLoadError)">
+      <app-payments-header [paymentsData]="pagedPayments" [totalPayments]="pagedTotalElements"
+          [paymentsLength]="pagedPayments.length"></app-payments-header>
+      <app-payments-list [paymentsData]="pagedPayments" [totalPayments]="pagedTotalElements" [hasActiveQuery]="hasActiveQuery" (dataChanged)="onPaymentsListChanged()"></app-payments-list>
+      <app-admin-pagination [page]="pagedPage" [totalPages]="pagedTotalPages" [totalElements]="pagedTotalElements" [pageSize]="pagedPageSize" [loading]="pagedLoading"
+        (pageChange)="onPageChange($event)" (pageSizeChange)="onPageSizeChange($event)"></app-admin-pagination>
+    </ng-container>
+  </ng-template>
 </ng-container>

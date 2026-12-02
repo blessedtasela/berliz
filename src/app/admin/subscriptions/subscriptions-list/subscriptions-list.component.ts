@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, Input, OnDestroy } from '@angular/core';
+import { Component, Input, Output, EventEmitter, OnDestroy } from '@angular/core';
 import { MatDialog, MatDialogConfig } from '@angular/material/dialog';
 import { Router } from '@angular/router';
 import { NgxUiLoaderService } from 'ngx-ui-loader';
@@ -29,6 +29,10 @@ export class SubscriptionsListComponent implements OnDestroy {
   @Input() totalSubscriptions: number = 0;
   /** GN-125: true while the search box has a non-blank query -- changes the empty-state text. */
   @Input() hasActiveQuery = false;
+  /** GN-117: fires whenever this component's own edit actions (not the websocket watchers, which
+   *  only re-sync the full-list fallback this component already shows while NOT paginated) change
+   *  a row, so the parent can re-fetch the current paginated page when in paged (non-search) mode. */
+  @Output() dataChanged = new EventEmitter<void>();
 
   private subscriptions: Subscription[] = [];
 
@@ -103,6 +107,7 @@ export class SubscriptionsListComponent implements OnDestroy {
         const childComponentInstance = dialogRef.componentInstance as UpdateSubscriptionsModalComponent;
         childComponentInstance.onUpdateSubscriptionEmit.subscribe(() => {
           this.handleEmitEvent()
+          this.dataChanged.emit();
           dialogRef.afterClosed().subscribe(result => {
             if (result) {
             } else {
@@ -142,6 +147,7 @@ export class SubscriptionsListComponent implements OnDestroy {
           this.responseMessage = response.message;
           this.snackbarService.openSnackBar(this.responseMessage, '');
           this.handleEmitEvent()
+          this.dataChanged.emit();
           dialogRef.close('subscription status updated successfully')
           dialogRef.afterClosed().subscribe(result => {
             if (result) {
@@ -179,6 +185,7 @@ export class SubscriptionsListComponent implements OnDestroy {
           this.responseMessage = response.message;
           this.snackbarService.openSnackBar(this.responseMessage, '');
           this.handleEmitEvent()
+          this.dataChanged.emit();
           dialogRef.close('subscription deleted successfully')
           dialogRef.afterClosed().subscribe(result => {
             if (result) {

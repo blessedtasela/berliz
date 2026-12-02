@@ -3,10 +3,12 @@ import { Component } from '@angular/core';
 import { Store } from '@ngrx/store';
 import { Subscription } from 'rxjs';
 import { Subscriptions } from 'src/app/models/subscriptions.interface';
+import { SubscriptionService } from 'src/app/services/subscription.service';
 import { loadSubscriptions, loadSubscriptionsFailure, loadSubscriptionsSuccess } from 'src/app/state/subscription/subscription.actions';
 import { watchLoadError } from 'src/app/shared/load-error/load-error-tracker';
 import { selectSubscriptions, selectSubscriptionLoading } from 'src/app/state/subscription/subscription.selectors';
 import { AdminSearchField } from 'src/app/shared/admin-search/admin-search-field.interface';
+import { genericError } from 'src/validators/form-validators.module';
 
 @Component({
     selector: 'app-subscriptions',
@@ -27,6 +29,22 @@ export class SubscriptionsComponent {
   /** True until the first load settles (success or failure) -- gates the empty-state message so it can't flash during a fetch. */
   loading = true;
 
+  /** GN-117: real server-side pagination for the default (no search) browse view.
+   *  `subscriptionsData`/`totalSubscriptions` above stay exactly as the full-list search-fallback they were. */
+  pagedSubscriptions: Subscriptions[] = [];
+  pagedTotalElements = 0;
+  pagedTotalPages = 0;
+  pagedPage = 0;
+  pagedPageSize = 25;
+  pagedSort = 'date';
+  pagedLoading = false;
+  pagedLoadError: string | null = null;
+
+  /** True whenever the full unpaginated list (not a single page) must drive the table -- active search. */
+  get useFullList(): boolean {
+    return this.hasActiveQuery;
+  }
+
   readonly selectSubscriptions = selectSubscriptions;
   readonly subscriptionSearchFields: AdminSearchField<Subscriptions>[] = [
     { value: 'user', label: 'User email', accessor: s => s.user?.email },
@@ -38,11 +56,56 @@ export class SubscriptionsComponent {
     { value: 'id', label: 'Subscription id', accessor: s => s.id?.toString() },
   ];
 
-  constructor(private store: Store, private actions$: Actions) {
+  constructor(private store: Store, private actions$: Actions,
+    private subscriptionService: SubscriptionService) {
   }
 
   ngOnInit(): void {
     this.handleEmitEvent();
+    this.fetchPagedSubscriptions();
+  }
+
+  retryPagedLoad(): void {
+    this.fetchPagedSubscriptions();
+  }
+
+  /** The backend returns PagedResponse<...> directly here, not an ApiResponse envelope --
+   *  matches getAllSubscriptions()'s own raw-response convention on this entity. */
+  fetchPagedSubscriptions(): void {
+    this.pagedLoading = true;
+    this.pagedLoadError = null;
+    this.subscriptionService.getSubscriptionsPaged(this.pagedPage, this.pagedPageSize, this.pagedSort).subscribe({
+      next: (res) => {
+        this.pagedLoading = false;
+        this.pagedSubscriptions = res.content;
+        this.pagedTotalElements = res.totalElements;
+        this.pagedTotalPages = res.totalPages;
+      },
+      error: (error) => {
+        this.pagedLoading = false;
+        this.pagedLoadError = error?.error?.message || genericError;
+      }
+    });
+  }
+
+  onPageChange(page: number): void {
+    this.pagedPage = page;
+    this.fetchPagedSubscriptions();
+  }
+
+  onPageSizeChange(size: number): void {
+    this.pagedPageSize = size;
+    this.pagedPage = 0;
+    this.fetchPagedSubscriptions();
+  }
+
+  /** GN-117: SubscriptionsListComponent's own edit actions only re-sync ITS local copy from the
+   *  full store -- that doesn't touch our separately-fetched `pagedSubscriptions` page, so re-fetch
+   *  the current page here whenever we're the one showing it. */
+  onSubscriptionsListChanged(): void {
+    if (!this.useFullList) {
+      this.fetchPagedSubscriptions();
+    }
   }
 
   ngOnDestroy(): void {
@@ -68,7 +131,14 @@ export class SubscriptionsComponent {
   }
 
   onQueryActive(active: boolean): void {
+    const wasActive = this.hasActiveQuery;
     this.hasActiveQuery = active;
+    // Search just cleared -- the paged view is about to take back over, so start it fresh at page 0
+    // rather than showing whatever page it was last left on, possibly minutes/entities ago.
+    if (wasActive && !active) {
+      this.pagedPage = 0;
+      this.fetchPagedSubscriptions();
+    }
   }
 
 

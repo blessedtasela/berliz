@@ -1,7 +1,8 @@
-import { HttpClient, HttpHeaders } from '@angular/common/http';
+import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Injectable } from '@angular/core';
+import { Observable } from 'rxjs';
 import { environment } from 'src/environments/environment';
-import { ApiResponse } from '../models/Api.interface';
+import { ApiResponse, PagedResponse } from '../models/Api.interface';
 import { Booking, BookingPlan, BookingPlanPreview, BookingPlanRequest, MyClientSummary, NewMemberOffer, TrialStatus } from '../models/booking.model';
 import { MyTrainerSummary } from '../models/progress-share.model';
 
@@ -95,6 +96,20 @@ export class BookingService {
 
   getAllBookings() {
     return this.httpClient.get<ApiResponse<Booking[]>>(this.url + "/booking/get");
+  }
+
+  /** GN-117: paginated/sorted counterpart for the admin table's default (no active search) view
+   *  -- getAllBookings() stays as the full-table fetch the search box falls back to while a query
+   *  is active. `sort` is one of "date" (default), "client", "status", "id"; `dir` ("asc"|"desc")
+   *  optionally overrides that field's own default direction. */
+  getBookingsPaged(page: number, size: number, sort?: string, dir?: string): Observable<ApiResponse<PagedResponse<Booking>>> {
+    let params = new HttpParams().set('page', page).set('size', size);
+    if (sort) params = params.set('sort', sort);
+    if (dir) params = params.set('dir', dir);
+    return this.httpClient.get<ApiResponse<PagedResponse<Booking>>>(
+      this.url + "/booking/getPaged",
+      { params }
+    );
   }
 
   updateStatus(id: number, status: string) {

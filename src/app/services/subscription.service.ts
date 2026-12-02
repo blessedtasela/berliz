@@ -1,7 +1,7 @@
-import { HttpClient, HttpHeaders } from '@angular/common/http';
+import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { environment } from 'src/environments/environment';
-import { ApiResponse } from '../models/Api.interface';
+import { ApiResponse, PagedResponse } from '../models/Api.interface';
 import { PlanSubscriptionResponse } from '../models/plan.model';
 import { Subscriptions } from '../models/subscriptions.interface';
 import { PackagePurchaseResponse } from '../models/provider-package.model';
@@ -41,6 +41,22 @@ export class SubscriptionService {
 
   getAllSubscriptions() {
     return this.httpClient.get<Subscriptions[]>(this.url + "/subscription/get")
+  }
+
+  /** GN-117: paginated/sorted counterpart for the admin table's default (no active search) view
+   *  -- getAllSubscriptions() stays as the full-table fetch the search box falls back to while a
+   *  query is active. `sort` is one of "date" (default), "email", "id", "lastUpdate"; `dir`
+   *  ("asc"|"desc") optionally overrides that field's own default direction. Mirrors
+   *  getAllSubscriptions()'s own convention of a raw response body, not an ApiResponse envelope --
+   *  the backend's getAllSubscriptionsPaged returns PagedResponse<...> directly too. */
+  getSubscriptionsPaged(page: number, size: number, sort?: string, dir?: string) {
+    let params = new HttpParams().set('page', page).set('size', size);
+    if (sort) params = params.set('sort', sort);
+    if (dir) params = params.set('dir', dir);
+    return this.httpClient.get<PagedResponse<Subscriptions>>(
+      this.url + "/subscription/getPaged",
+      { params }
+    );
   }
 
   getMySubscriptions() {

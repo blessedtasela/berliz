@@ -111,5 +111,16 @@ describe('PaymentsListComponent', () => {
       component.refundPayment(payment);
       expect(snack.openSnackBar).toHaveBeenCalledWith('Too much', 'error');
     });
+
+    // GN-117: lets a paginated parent re-fetch its current page after a refund.
+    it('emits dataChanged after a successful refund', () => {
+      spyOn(stripe, 'refundPayment').and.returnValue(of({ message: 'ok' }) as any);
+      closeWith(4.5);
+      const emitSpy = spyOn(component.dataChanged, 'emit');
+
+      component.refundPayment(payment);
+
+      expect(emitSpy).toHaveBeenCalledTimes(1);
+    });
   });
 });

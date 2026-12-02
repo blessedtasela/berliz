@@ -8,6 +8,7 @@ import { BookingsListComponent } from './bookings-list.component';
 import { BookingService } from 'src/app/services/booking.service';
 import { SnackBarService } from 'src/app/services/snack-bar.service';
 import { NgxUiLoaderService } from 'ngx-ui-loader';
+import { selectBookings } from 'src/app/state/booking/booking.selectors';
 import { of, throwError } from 'rxjs';
 
 describe('BookingsListComponent', () => {
@@ -25,7 +26,7 @@ describe('BookingsListComponent', () => {
       schemas: [NO_ERRORS_SCHEMA],
       providers: [
         DatePipe,
-        provideMockStore(),
+        provideMockStore({ selectors: [{ selector: selectBookings, value: [] }] }),
         { provide: BookingService, useValue: bookingServiceSpy },
         { provide: NgxUiLoaderService, useValue: ngxServiceSpy },
         { provide: SnackBarService, useValue: snackBarSpy },
@@ -40,6 +41,23 @@ describe('BookingsListComponent', () => {
   it('should create', () => {
     fixture.detectChanges();
     expect(component).toBeTruthy();
+  });
+
+  describe('dataChanged (GN-117)', () => {
+    it('emits after a status update succeeds, so a paginated parent can re-fetch its current page', () => {
+      fixture.detectChanges();
+      const svc = TestBed.inject(BookingService) as jasmine.SpyObj<BookingService>;
+      const dialogSpy = TestBed.inject(MatDialog) as jasmine.SpyObj<MatDialog>;
+      svc.updateStatus.and.returnValue(of({ message: 'Status updated' }) as any);
+      spyOn(component, 'handleEmitEvent'); // unrelated store refresh -- not what this test is about
+      const emitSpy = spyOn(component.dataChanged, 'emit');
+      const onEmitStatusChange = { subscribe: (cb: () => void) => cb() };
+      dialogSpy.open.and.returnValue({ componentInstance: { onEmitStatusChange }, close: () => {} } as any);
+
+      component.updateStatus(3, 'completed');
+
+      expect(emitSpy).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe('payment reminder', () => {

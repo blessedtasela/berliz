@@ -1,6 +1,6 @@
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DatePipe } from '@angular/common';
-import { Component, Input, DestroyRef, inject } from '@angular/core';
+import { Component, Input, Output, EventEmitter, DestroyRef, inject } from '@angular/core';
 import { MatDialog, MatDialogConfig } from '@angular/material/dialog';
 import { NgxUiLoaderService } from 'ngx-ui-loader';
 import { Booking } from 'src/app/models/booking.model';
@@ -27,6 +27,10 @@ export class BookingsListComponent {
   @Input() totalBookings: number = 0;
   /** GN-125: true while the search box has a non-blank query -- changes the empty-state text. */
   @Input() hasActiveQuery = false;
+  /** GN-117: fires whenever this component's own edit actions change a row, so the parent can
+   *  re-fetch the current paginated page when in paged (non-search) mode -- handleEmitEvent()
+   *  only re-syncs this component's OWN local copy from the full store. */
+  @Output() dataChanged = new EventEmitter<void>();
 
   constructor(private datePipe: DatePipe,
     private bookingService: BookingService,
@@ -86,6 +90,7 @@ export class BookingsListComponent {
           this.responseMessage = response.message;
           this.snackbarService.openSnackBar(this.responseMessage, '');
           this.handleEmitEvent()
+          this.dataChanged.emit();
           dialogRef.close();
         }, (error) => {
           this.ngxService.stop();
