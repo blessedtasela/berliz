@@ -58,7 +58,12 @@
 
                         <!-- Photo -->
                         <div class="relative w-full h-52 bg-zinc-800 overflow-hidden">
-                            <img [src]="center.photoResponse?.photoUrl | strapiUrl" [alt]="center.name" class="w-full h-full object-cover object-top"
+                            <!-- GN-120: a center with no photo at all resolved to src="" -- an empty src doesn't
+                                 reliably fire (error) in every browser, so onImageError's fallback never ran and
+                                 the card just stayed blank. Falling back via `||` up front (same pattern the admin
+                                 centers list already uses) always shows an icon; (error) still covers a photo URL
+                                 that's set but actually fails to load. -->
+                            <img [src]="(center.photoResponse?.photoUrl | strapiUrl) || 'assets/avatar.png'" [alt]="center.name" class="w-full h-full object-cover object-top"
                                 (error)="onImageError($event)" />
                             <!-- Gradient fade at bottom -->
                             <div class="absolute bottom-0 left-0 right-0 h-16
