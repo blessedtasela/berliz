@@ -79,7 +79,7 @@ export class MessagesMainComponent implements OnInit, OnDestroy {
    * every row + avatar to be torn down and rebuilt each tick).
    */
   startableContacts: StartableContact[] = [];
-  activeContact: ConversationRowData & { role: string } = { userId: 0, name: 'Conversation', role: '' };
+  activeContact: ConversationRowData & { role: string } = { userId: 0, name: 'Conversation', role: '', deleted: false };
 
   trackByUserId = (_: number, x: { userId: number }) => x.userId;
   trackByConversationUserId = (_: number, c: ConversationSummary) => c.otherUserId;
@@ -209,11 +209,13 @@ export class MessagesMainComponent implements OnInit, OnDestroy {
   private recomputeActiveContact(): void {
     const convo = this.conversations.find(c => c.otherUserId === this.activeUserId);
     if (convo) {
-      this.activeContact = { userId: convo.otherUserId, name: convo.otherUserName, photo: convo.otherUserPhoto, role: convo.otherUserRole };
+      this.activeContact = { userId: convo.otherUserId, name: convo.otherUserName, photo: convo.otherUserPhoto, role: convo.otherUserRole, deleted: convo.otherUserDeleted };
       return;
     }
+    // A startable contact is never a deleted account -- that list is built from live
+    // trainers/bookings/connections, so there's nothing to check here.
     const contact = this.startableContacts.find(c => c.userId === this.activeUserId);
-    this.activeContact = { userId: this.activeUserId ?? 0, name: contact?.name ?? 'Conversation', photo: contact?.photo ?? null, role: contact?.role ?? '' };
+    this.activeContact = { userId: this.activeUserId ?? 0, name: contact?.name ?? 'Conversation', photo: contact?.photo ?? null, role: contact?.role ?? '', deleted: false };
   }
 
   private loadBookingContacts(): void {

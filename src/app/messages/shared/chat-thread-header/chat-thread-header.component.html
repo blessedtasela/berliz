@@ -10,7 +10,7 @@
             <i-feather name="arrow-left" style="width:16px;height:16px;"></i-feather>
         </button>
 
-        <a [routerLink]="['/dashboard/user', userId]" (click)="$event.stopPropagation()"
+        <a *ngIf="!deleted" [routerLink]="['/dashboard/user', userId]" (click)="$event.stopPropagation()"
             class="flex items-center gap-2.5 min-w-0 flex-1 group">
             <app-avatar [photo]="photo" [name]="name" [size]="32" borderClass="border-red-100 bg-red-50 text-red-600"></app-avatar>
 
@@ -22,6 +22,12 @@
                 </p>
             </div>
         </a>
+
+        <!-- GN-85: a self-deleted other party never links to their (gone) profile. -->
+        <div *ngIf="deleted" class="flex items-center gap-2.5 min-w-0 flex-1">
+            <app-avatar [photo]="null" [name]="''" [size]="32" borderClass="border-gray-200 bg-gray-50 text-gray-400"></app-avatar>
+            <p class="text-sm font-semibold text-gray-400 dark:text-gray-500 italic truncate">Deleted account</p>
+        </div>
     </div>
     <button *ngIf="showClose" type="button" (click)="close.emit()" class="shrink-0" aria-label="Close messages">
         <i-feather name="x" style="width:16px;height:16px;"></i-feather>

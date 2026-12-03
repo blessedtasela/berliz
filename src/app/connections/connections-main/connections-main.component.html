@@ -80,7 +80,8 @@
             <p class="text-[10px] font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wide">Requests</p>
 
             <div *ngFor="let r of incoming" class="flex items-center justify-between gap-3 py-1.5">
-                <a [routerLink]="['/dashboard/user', r.otherHandle || r.otherUserId]" class="flex items-center gap-2.5 min-w-0 hover:opacity-80 transition">
+                <!-- GN-85: a self-deleted requester must never link to their (gone) profile. -->
+                <a *ngIf="!r.otherUserDeleted" [routerLink]="['/dashboard/user', r.otherHandle || r.otherUserId]" class="flex items-center gap-2.5 min-w-0 hover:opacity-80 transition">
                     <img *ngIf="connectionPhotoSrc(r) as src" [src]="src" alt="" class="w-8 h-8 rounded-full object-cover border border-gray-200 dark:border-gray-700 shrink-0" />
                     <div *ngIf="!connectionPhotoSrc(r)" class="w-8 h-8 rounded-full bg-sky-50 border border-sky-100 flex items-center justify-center shrink-0">
                         <i-feather name="user" class="text-sky-600" style="width:14px;height:14px;"></i-feather>
@@ -90,6 +91,12 @@
                         <p class="text-[11px] text-gray-400 dark:text-gray-500 truncate capitalize">{{ r.otherUserRole }}</p>
                     </div>
                 </a>
+                <div *ngIf="r.otherUserDeleted" class="flex items-center gap-2.5 min-w-0">
+                    <div class="w-8 h-8 rounded-full bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 flex items-center justify-center shrink-0">
+                        <i-feather name="user" class="text-gray-400 dark:text-gray-500" style="width:14px;height:14px;"></i-feather>
+                    </div>
+                    <p class="text-xs font-bold text-gray-400 dark:text-gray-500 italic truncate">Deleted account</p>
+                </div>
                 <div class="flex items-center gap-1.5 shrink-0">
                     <button type="button" (click)="accept(r)"
                         class="px-3 py-1.5 rounded-lg text-[11px] font-semibold bg-red-600 hover:bg-red-700 text-white transition">
@@ -108,7 +115,8 @@
             <p class="text-[10px] font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wide">Sent</p>
 
             <div *ngFor="let r of outgoing" class="flex items-center justify-between gap-3 py-1.5">
-                <a [routerLink]="['/dashboard/user', r.otherHandle || r.otherUserId]" class="flex items-center gap-2.5 min-w-0 hover:opacity-80 transition">
+                <!-- GN-85: a self-deleted recipient must never link to their (gone) profile. -->
+                <a *ngIf="!r.otherUserDeleted" [routerLink]="['/dashboard/user', r.otherHandle || r.otherUserId]" class="flex items-center gap-2.5 min-w-0 hover:opacity-80 transition">
                     <img *ngIf="connectionPhotoSrc(r) as src" [src]="src" alt="" class="w-8 h-8 rounded-full object-cover border border-gray-200 dark:border-gray-700 shrink-0" />
                     <div *ngIf="!connectionPhotoSrc(r)" class="w-8 h-8 rounded-full bg-gray-50 dark:bg-gray-800 border border-gray-100 dark:border-gray-700 flex items-center justify-center shrink-0">
                         <i-feather name="clock" class="text-gray-400 dark:text-gray-500" style="width:14px;height:14px;"></i-feather>
@@ -118,6 +126,12 @@
                         <p class="text-[11px] text-gray-400 dark:text-gray-500 truncate">Request pending</p>
                     </div>
                 </a>
+                <div *ngIf="r.otherUserDeleted" class="flex items-center gap-2.5 min-w-0">
+                    <div class="w-8 h-8 rounded-full bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 flex items-center justify-center shrink-0">
+                        <i-feather name="user" class="text-gray-400 dark:text-gray-500" style="width:14px;height:14px;"></i-feather>
+                    </div>
+                    <p class="text-xs font-bold text-gray-400 dark:text-gray-500 italic truncate">Deleted account</p>
+                </div>
                 <button type="button" (click)="cancel(r)"
                     class="shrink-0 px-3 py-1.5 rounded-lg text-[11px] font-semibold border border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:text-red-600 hover:border-red-200 dark:hover:border-red-800 transition">
                     Cancel
@@ -134,7 +148,8 @@
             </div>
 
             <div *ngFor="let c of connections" class="flex items-center justify-between gap-3 py-1.5">
-                <a [routerLink]="['/dashboard/user', c.otherHandle || c.otherUserId]" class="flex items-center gap-2.5 min-w-0 hover:opacity-80 transition">
+                <!-- GN-85: a self-deleted connection must never link to their (gone) profile or offer actions that need a live account. -->
+                <a *ngIf="!c.otherUserDeleted" [routerLink]="['/dashboard/user', c.otherHandle || c.otherUserId]" class="flex items-center gap-2.5 min-w-0 hover:opacity-80 transition">
                     <img *ngIf="connectionPhotoSrc(c) as src" [src]="src" alt=""
                         class="w-8 h-8 rounded-full object-cover border border-gray-200 dark:border-gray-700 shrink-0" />
                     <div *ngIf="!connectionPhotoSrc(c)" class="w-8 h-8 rounded-full bg-sky-50 border border-sky-100 flex items-center justify-center shrink-0">
@@ -145,7 +160,13 @@
                         <p class="text-[11px] text-gray-400 dark:text-gray-500 truncate capitalize">{{ c.otherUserRole }}</p>
                     </div>
                 </a>
-                <div class="flex items-center gap-1.5 shrink-0">
+                <div *ngIf="c.otherUserDeleted" class="flex items-center gap-2.5 min-w-0">
+                    <div class="w-8 h-8 rounded-full bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 flex items-center justify-center shrink-0">
+                        <i-feather name="user" class="text-gray-400 dark:text-gray-500" style="width:14px;height:14px;"></i-feather>
+                    </div>
+                    <p class="text-xs font-bold text-gray-400 dark:text-gray-500 italic truncate">Deleted account</p>
+                </div>
+                <div *ngIf="!c.otherUserDeleted" class="flex items-center gap-1.5 shrink-0">
                     <a [routerLink]="['/dashboard/user', c.otherHandle || c.otherUserId]"
                         class="px-3 py-1.5 rounded-lg text-[11px] font-semibold border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:border-gray-300 dark:hover:border-gray-600 hover:text-gray-900 dark:hover:text-gray-100 transition flex items-center gap-1.5">
                         <i-feather name="user" style="width:11px;height:11px;"></i-feather>
@@ -162,6 +183,7 @@
                         Message
                     </button>
                 </div>
+                <div *ngIf="c.otherUserDeleted" class="text-right text-[11px] text-gray-400 dark:text-gray-500 italic shrink-0">No actions</div>
             </div>
         </div>
 

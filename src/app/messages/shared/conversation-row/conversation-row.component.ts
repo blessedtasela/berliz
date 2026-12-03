@@ -9,6 +9,8 @@ export interface ConversationRowData {
   photo?: string | null;
   preview?: string;
   unreadCount?: number;
+  /** GN-85: true once the other side has self-deleted their account -- render "Deleted account", no new message box. */
+  deleted?: boolean;
 }
 
 /** One row in the conversation list -- reused by the full-page inbox and the popup's list view. */

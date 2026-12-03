@@ -168,7 +168,9 @@
         class="brand-card p-5 flex flex-col gap-3">
 
         <div class="flex items-center justify-between gap-2">
-            <a [routerLink]="isMine(post) ? null : ['/dashboard/user', post.authorUsername || post.authorId]"
+            <!-- GN-85: a self-deleted author's post must never link to their (gone) profile or
+                 show their stale name/photo. -->
+            <a *ngIf="!post.authorDeleted" [routerLink]="isMine(post) ? null : ['/dashboard/user', post.authorUsername || post.authorId]"
                 class="flex items-center gap-2.5 min-w-0" [class.hover:opacity-80]="!isMine(post)">
                 <img *ngIf="authorPhotoSrc(post) as src" [src]="src" alt="" class="w-8 h-8 rounded-full object-cover border border-brand-border shrink-0" />
                 <div *ngIf="!authorPhotoSrc(post)" class="w-8 h-8 rounded-full bg-brand-red/10 border border-brand-red/30 flex items-center justify-center shrink-0">
@@ -183,6 +185,16 @@
                     </span>
                 </div>
             </a>
+
+            <div *ngIf="post.authorDeleted" class="flex items-center gap-2.5 min-w-0">
+                <div class="w-8 h-8 rounded-full bg-brand-border/40 flex items-center justify-center shrink-0">
+                    <i-feather name="user" class="text-brand-muted" style="width:14px;height:14px;"></i-feather>
+                </div>
+                <div class="flex flex-col leading-tight min-w-0">
+                    <span class="text-xs font-bold text-brand-muted italic truncate">Deleted account</span>
+                    <span class="text-[10px] text-brand-muted">{{ post.date | date:'mediumDate' }}</span>
+                </div>
+            </div>
 
             <button *ngIf="isMine(post)" type="button" (click)="deletePost(post)"
                 class="text-brand-muted hover:text-brand-red transition p-1" aria-label="Delete">
@@ -236,8 +248,8 @@
             </button>
         </div>
 
-        <!-- D10 — book a provider straight from their post -->
-        <div *ngIf="!isMine(post) && (post.authorTrainerId || post.authorCenterId)"
+        <!-- D10 — book a provider straight from their post. GN-85: never for a self-deleted author -- there's no provider to book. -->
+        <div *ngIf="!isMine(post) && !post.authorDeleted && (post.authorTrainerId || post.authorCenterId)"
             class="flex items-center gap-2.5 rounded-xl border border-brand-red/30 bg-brand-red/10 px-3 py-2">
             <i-feather name="calendar" class="text-brand-red shrink-0" style="width:15px;height:15px;"></i-feather>
             <span class="text-xs text-brand-muted flex-1">Train with <span class="font-bold text-brand-text">{{ post.authorName }}</span></span>

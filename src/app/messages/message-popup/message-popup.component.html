@@ -22,7 +22,7 @@
         <div *ngIf="view === 'thread'" class="flex items-center justify-between px-3 py-2.5 bg-gray-900 text-white shrink-0">
             <app-chat-thread-header
                 [userId]="activeContact.userId" [name]="activeContact.name" [photo]="activeContact.photo"
-                [role]="activeContact.role" [typing]="activePartyTyping"
+                [role]="activeContact.role" [typing]="activePartyTyping" [deleted]="!!activeContact.deleted"
                 [showBack]="true" [showClose]="true"
                 (back)="backToList()" (close)="closePopup()">
             </app-chat-thread-header>
@@ -36,7 +36,7 @@
             </div>
 
             <app-conversation-row *ngFor="let c of conversations; trackBy: trackByConversationUserId"
-                [row]="{ userId: c.otherUserId, name: c.otherUserName, photo: c.otherUserPhoto, preview: c.lastMessage, unreadCount: c.unreadCount }"
+                [row]="{ userId: c.otherUserId, name: c.otherUserName, photo: c.otherUserPhoto, preview: c.lastMessage, unreadCount: c.unreadCount, deleted: c.otherUserDeleted }"
                 [active]="activeUserId === c.otherUserId"
                 (open)="openConversation($event)">
             </app-conversation-row>
@@ -66,7 +66,11 @@
                 </app-message-bubble>
             </div>
 
-            <app-message-composer [replyTo]="replyTo" [editingMessage]="editingMessage"
+            <!-- GN-85: no new message box once the other side has self-deleted their account. -->
+            <div *ngIf="activeContact.deleted" class="border-t border-gray-100 dark:border-gray-800 px-3 py-2.5 text-center shrink-0">
+                <p class="text-[11px] text-gray-400 dark:text-gray-500 italic">This account has been deleted.</p>
+            </div>
+            <app-message-composer *ngIf="!activeContact.deleted" [replyTo]="replyTo" [editingMessage]="editingMessage"
                 (send)="send($event)" (saveEdit)="saveEdit($event)"
                 (cancelReply)="cancelReply()" (cancelEdit)="cancelEdit()"
                 (typing)="setTyping($event)"></app-message-composer>

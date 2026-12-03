@@ -32,7 +32,7 @@
             <div *ngIf="!loading" class="flex flex-col overflow-y-auto" style="max-height: 520px;">
 
                 <app-conversation-row *ngFor="let c of conversations; trackBy: trackByConversationUserId"
-                    [row]="{ userId: c.otherUserId, name: c.otherUserName, photo: c.otherUserPhoto, preview: c.lastMessage, unreadCount: c.unreadCount }"
+                    [row]="{ userId: c.otherUserId, name: c.otherUserName, photo: c.otherUserPhoto, preview: c.lastMessage, unreadCount: c.unreadCount, deleted: c.otherUserDeleted }"
                     [active]="activeUserId === c.otherUserId"
                     (open)="openConversation($event)">
                 </app-conversation-row>
@@ -89,11 +89,11 @@
                     </button>
                     <app-chat-thread-header
                         [userId]="activeContact.userId" [name]="activeContact.name" [photo]="activeContact.photo"
-                        [role]="activeContact.role" [typing]="activePartyTyping">
+                        [role]="activeContact.role" [typing]="activePartyTyping" [deleted]="!!activeContact.deleted">
                     </app-chat-thread-header>
                 </div>
 
-                <app-onboarding-summary-card [otherUserId]="activeUserId" [otherRole]="activeContact.role"></app-onboarding-summary-card>
+                <app-onboarding-summary-card *ngIf="!activeContact.deleted" [otherUserId]="activeUserId" [otherRole]="activeContact.role"></app-onboarding-summary-card>
 
                 <div *ngIf="loadingConversation" class="flex-1 flex items-center justify-center">
                     <i-feather name="loader" class="text-gray-300 animate-spin" style="width:18px;height:18px;"></i-feather>
@@ -109,7 +109,11 @@
                     </app-message-bubble>
                 </div>
 
-                <app-message-composer [replyTo]="replyTo" [editingMessage]="editingMessage"
+                <!-- GN-85: no new message box once the other side has self-deleted their account -- the history above stays readable, but there's no one left to send to. -->
+                <div *ngIf="activeContact.deleted" class="border-t border-gray-100 dark:border-gray-800 px-4 py-3 text-center shrink-0">
+                    <p class="text-xs text-gray-400 dark:text-gray-500 italic">This account has been deleted. You can't send new messages here.</p>
+                </div>
+                <app-message-composer *ngIf="!activeContact.deleted" [replyTo]="replyTo" [editingMessage]="editingMessage"
                     (send)="send($event)" (saveEdit)="saveEdit($event)"
                     (cancelReply)="cancelReply()" (cancelEdit)="cancelEdit()"
                     (typing)="setTyping($event)"></app-message-composer>

@@ -101,7 +101,7 @@ export class MessagePopupComponent implements OnInit, OnDestroy {
    * full-app CD) that pegs the renderer and crashes the tab on mobile.
    */
   startableContacts: StartableContact[] = [];
-  activeContact: ConversationRowData & { role: string } = { userId: 0, name: 'Conversation', role: '' };
+  activeContact: ConversationRowData & { role: string } = { userId: 0, name: 'Conversation', role: '', deleted: false };
 
   activeUserId: number | null = null;
   activeMessages: Message[] = [];
@@ -301,11 +301,13 @@ export class MessagePopupComponent implements OnInit, OnDestroy {
   private recomputeActiveContact(): void {
     const convo = this.conversations.find(c => c.otherUserId === this.activeUserId);
     if (convo) {
-      this.activeContact = { userId: convo.otherUserId, name: convo.otherUserName, photo: convo.otherUserPhoto, role: convo.otherUserRole };
+      this.activeContact = { userId: convo.otherUserId, name: convo.otherUserName, photo: convo.otherUserPhoto, role: convo.otherUserRole, deleted: convo.otherUserDeleted };
       return;
     }
+    // A startable contact is never a deleted account -- that list is built from live
+    // trainers/bookings/connections, so there's nothing to check here.
     const contact = this.startableContacts.find(c => c.userId === this.activeUserId);
-    this.activeContact = { userId: this.activeUserId ?? 0, name: contact?.name ?? 'Conversation', photo: contact?.photo ?? null, role: '' };
+    this.activeContact = { userId: this.activeUserId ?? 0, name: contact?.name ?? 'Conversation', photo: contact?.photo ?? null, role: '', deleted: false };
   }
 
   goToFullPage(): void {

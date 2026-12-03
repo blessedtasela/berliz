@@ -25,6 +25,8 @@ export class ChatThreadHeaderComponent {
   @Input() typing = false;
   @Input() showBack = false;
   @Input() showClose = false;
+  /** GN-85: true once the other side has self-deleted their account -- render "Deleted account", no profile link. */
+  @Input() deleted = false;
 
   @Output() back = new EventEmitter<void>();
   @Output() close = new EventEmitter<void>();
