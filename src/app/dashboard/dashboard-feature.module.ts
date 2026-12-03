@@ -334,6 +334,9 @@ const dashboardRoutes: Routes = [
           expectedRole: ['trainer', 'center', 'admin']
         }
       },
+      // GN-67: same shorter-and-more-guessable-404 issue as the /dashboard/notifications
+      // redirect above -- /dashboard/promotions had no route at all.
+      { path: 'promotions', redirectTo: 'my-promotions' },
 
       // Self-service sellable-package catalog (session bundles, memberships, group classes).
       {
