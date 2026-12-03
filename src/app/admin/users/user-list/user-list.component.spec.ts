@@ -104,6 +104,12 @@ describe('UserListComponent', () => {
       expect(fixture.nativeElement.querySelector('[title="View"]')).toBeNull();
       expect(fixture.nativeElement.querySelector('[title="Edit role"]')).toBeNull();
     });
+
+    // GN-111: the desktop table had no Status column at all -- a deleted account's row gave no
+    // single-glance indication of why it had no actions without reading the whole row's text.
+    it('shows a Deleted status badge', () => {
+      expect(fixture.nativeElement.textContent).toContain('Deleted');
+    });
   });
 
   describe('a live account, for comparison', () => {
@@ -117,6 +123,23 @@ describe('UserListComponent', () => {
       expect(text).toContain('Rishab');
       expect(text).not.toContain('Deleted account');
       expect(fixture.nativeElement.querySelector('[title="Delete"]')).not.toBeNull();
+    });
+
+    // GN-111: Active/Inactive status at a glance, not just inferable from which Activate/
+    // Deactivate button label happens to be showing.
+    it('shows an Active status badge', () => {
+      expect(fixture.nativeElement.textContent).toContain('Active');
+    });
+  });
+
+  describe('a deactivated (but not deleted) account (GN-111)', () => {
+    it('shows an Inactive status badge, not Active or Deleted', () => {
+      component.usersData = [{ id: 9, firstname: 'Sam', lastname: 'Lee', email: 'sam@example.com', status: 'false' } as any];
+      fixture.detectChanges();
+
+      const text: string = fixture.nativeElement.textContent;
+      expect(text).toContain('Inactive');
+      expect(text).not.toContain('Deleted');
     });
   });
 });

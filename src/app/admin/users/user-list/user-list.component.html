@@ -93,6 +93,8 @@
                     <th class="px-4 py-3 text-left text-[11px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wide">Email - username</th>
                     <th class="px-4 py-3 text-left text-[11px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wide">userId</th>
                     <th class="px-4 py-3 text-left text-[11px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wide">Role</th>
+                    <!-- GN-111: there was no way to tell active/deactivated/deleted apart at a glance without opening each row's actions. -->
+                    <th class="px-4 py-3 text-left text-[11px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wide">Status</th>
                     <th class="px-4 py-3 text-right text-[11px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wide">Actions</th>
                 </tr>
             </thead>
@@ -162,6 +164,20 @@
                                     style="width:15px;height:15px;"></i-feather>
                             </button>
                         </div>
+                    </td>
+                    <td class="px-4 py-3">
+                        <span *ngIf="user.deletedAt"
+                            class="inline-flex items-center px-2 py-1 rounded-full text-[11px] font-semibold bg-gray-100 dark:bg-gray-800 text-gray-400 dark:text-gray-500 border border-gray-200 dark:border-gray-700">
+                            Deleted
+                        </span>
+                        <span *ngIf="!user.deletedAt && user.status === 'true'"
+                            class="inline-flex items-center px-2 py-1 rounded-full text-[11px] font-semibold bg-green-50 dark:bg-green-950/20 text-green-700 dark:text-green-400 border border-green-200 dark:border-green-800">
+                            Active
+                        </span>
+                        <span *ngIf="!user.deletedAt && user.status === 'false'"
+                            class="inline-flex items-center px-2 py-1 rounded-full text-[11px] font-semibold bg-red-50 dark:bg-red-950/20 text-red-700 dark:text-red-400 border border-red-200 dark:border-red-800">
+                            Inactive
+                        </span>
                     </td>
                     <td class="px-4 py-3">
                         <div *ngIf="user.deletedAt" class="text-right text-[11px] text-gray-400 dark:text-gray-500 italic">No actions</div>
