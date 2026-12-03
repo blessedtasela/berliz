@@ -1,4 +1,5 @@
-import { of, throwError } from 'rxjs';
+import { defer, of, throwError } from 'rxjs';
+import { fakeAsync, tick } from '@angular/core/testing';
 
 import { environment } from 'src/environments/environment';
 import { providerSlug, resolveProviderBySlug } from './resolve-provider';
@@ -47,17 +48,46 @@ describe('resolveProviderBySlug', () => {
     });
   });
 
-  it('finds nothing for an unknown name or a failed lookup', done => {
+  it('finds nothing for an unknown name', done => {
     resolveProviderBySlug('trainer', 'Nobody', trainers([{ id: 1, name: 'Coach Sam' }]), centers([])).subscribe(provider => {
       expect(provider).toBeNull();
-
-      const failing = { getActiveTrainers: () => throwError(() => new Error('down')) } as any;
-      resolveProviderBySlug('trainer', 'Coach-Sam', failing, centers([])).subscribe(second => {
-        expect(second).toBeNull();
-        done();
-      });
+      done();
     });
   });
+
+  // BK-50: a lookup that keeps failing (not just a transient blip) must still eventually give up
+  // and resolve null, rather than retrying forever.
+  it('gives null once retries are exhausted on a lookup that never recovers', fakeAsync(() => {
+    const failing = { getActiveTrainers: () => throwError(() => new Error('down')) } as any;
+    let result: any = 'not emitted yet';
+
+    resolveProviderBySlug('trainer', 'Coach-Sam', failing, centers([])).subscribe(provider => result = provider);
+    tick(500);
+    tick(1000);
+
+    expect(result).toBeNull();
+  }));
+
+  // BK-50: a transient error (e.g. a redeploy-window 503) used to read identically to "this
+  // trainer doesn't exist" -- it should instead retry with backoff and recover.
+  it('retries a transient failure with backoff and resolves successfully once it recovers', fakeAsync(() => {
+    let attempts = 0;
+    const service = {
+      getActiveTrainers: () => defer(() => {
+        attempts++;
+        return attempts < 3 ? throwError(() => new Error('503')) : of({ data: [{ id: 1, name: 'Coach Sam' }] });
+      }),
+    } as any;
+    let result: any = 'not emitted yet';
+
+    resolveProviderBySlug('trainer', 'Coach-Sam', service, centers([])).subscribe(provider => result = provider);
+    tick(500);
+    tick(1000);
+
+    expect(attempts).toBe(3);
+    expect(result).not.toBeNull();
+    expect(result.id).toBe(1);
+  }));
 
   it('makes the URL segment from the name', () => {
     expect(providerSlug('Coach Sam Lee')).toBe('Coach-Sam-Lee');

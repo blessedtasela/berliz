@@ -1,4 +1,4 @@
-import { Observable, catchError, map, of } from 'rxjs';
+import { Observable, catchError, map, of, retry, timer } from 'rxjs';
 
 import { CenterService } from 'src/app/services/center.service';
 import { TrainerService } from 'src/app/services/trainer.service';
@@ -43,6 +43,9 @@ export function resolveProviderBySlug(
 
   const list$: Observable<{ data?: any[] } | null> = kind === 'trainer' ? trainerService.getActiveTrainers() : centerService.getActiveCenters();
   return list$.pipe(
+    // BK-50: a transient error here (e.g. a redeploy-window 503) used to read identically to
+    // "this trainer/center doesn't exist" -- retry with backoff before giving up.
+    retry({ count: 2, delay: (_error, retryCount) => timer(retryCount * 500) }),
     catchError(() => of(null)),
     map(response => {
       const providers: any[] = response?.data ?? [];
