@@ -1,6 +1,7 @@
 import { TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { RouterTestingModule } from '@angular/router/testing';
+import { Router } from '@angular/router';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { environment } from 'src/environments/environment';
 
@@ -51,6 +52,17 @@ describe('UserService', () => {
       expect(localStorage.getItem('refresh_token')).toBeNull();
       expect(localStorage.getItem('todaysTodo')).toBeNull();
       expect(dispatchSpy).toHaveBeenCalledWith(logoutUser());
+    });
+
+    // GN-96: logging out from e.g. /home used to land on /login?returnUrl=%2Fhome instead of
+    // a plain /login -- a deliberate logout has no "page to return to" worth chaining.
+    it('redirects to /login with no returnUrl', () => {
+      const router = TestBed.inject(Router);
+      const navigateSpy = spyOn(router, 'navigate');
+
+      service.logout();
+
+      expect(navigateSpy).toHaveBeenCalledWith(['/login']);
     });
   });
 

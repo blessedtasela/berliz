@@ -46,4 +46,11 @@ describe('AuthRedirectService', () => {
 
     expect(routerSpy.navigate).toHaveBeenCalledWith(['/login'], { queryParams: {} });
   });
+
+  // GN-96: a deliberate logout isn't an auth gate -- never chain a returnUrl.
+  it('goToLoginAfterLogout navigates to /login with no returnUrl', () => {
+    service.goToLoginAfterLogout();
+
+    expect(routerSpy.navigate).toHaveBeenCalledWith(['/login']);
+  });
 });

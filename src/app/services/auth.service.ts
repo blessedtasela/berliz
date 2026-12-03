@@ -187,6 +187,7 @@ export class AuthService {
   logout(): void {
     this.clearTokens();
     this.store.dispatch(logoutUser());
-    this.authRedirect.goToLogin();
+    // GN-96: a deliberate logout shouldn't chain the page it happened on as a returnUrl.
+    this.authRedirect.goToLoginAfterLogout();
   }
 }

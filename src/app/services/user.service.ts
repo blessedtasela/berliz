@@ -400,7 +400,9 @@ export class UserService {
   logout(): any {
     this.clearLogOutLocalStorage();
     this.store.dispatch(logoutUser());
-    this.authRedirect.goToLogin();
+    // GN-96: goToLogin() would chain the current page back as a returnUrl (e.g.
+    // /login?returnUrl=%2Fhome logging out from Home) -- not useful after an explicit logout.
+    this.authRedirect.goToLoginAfterLogout();
   }
 
   setPartnerFormIndex(index: number) {

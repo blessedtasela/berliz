@@ -30,4 +30,13 @@ export class AuthRedirectService {
 
     this.router.navigate(['/login'], { queryParams });
   }
+
+  /**
+   * GN-96: a deliberate, explicit logout isn't an auth gate -- there's no page the visitor
+   * was trying to reach that they'd want to be sent back to afterward, so this never chains
+   * a returnUrl (unlike goToLogin(), which exists precisely to chain one).
+   */
+  goToLoginAfterLogout(): void {
+    this.router.navigate(['/login']);
+  }
 }

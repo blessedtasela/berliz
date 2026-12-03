@@ -11,7 +11,7 @@ describe('AuthService', () => {
   let authRedirect: jasmine.SpyObj<AuthRedirectService>;
 
   beforeEach(() => {
-    authRedirect = jasmine.createSpyObj('AuthRedirectService', ['goToLogin']);
+    authRedirect = jasmine.createSpyObj('AuthRedirectService', ['goToLogin', 'goToLoginAfterLogout']);
     TestBed.configureTestingModule({
       providers: [
         provideMockStore(),
@@ -54,7 +54,17 @@ describe('AuthService', () => {
 
       expect(service.clearTokens).toHaveBeenCalled();
       expect(dispatchSpy).toHaveBeenCalledWith(logoutUser());
-      expect(authRedirect.goToLogin).toHaveBeenCalled();
+      expect(authRedirect.goToLoginAfterLogout).toHaveBeenCalled();
+    });
+
+    // GN-96: a deliberate logout shouldn't chain the page it happened on as a returnUrl.
+    it('does not use goToLogin() (which would chain a returnUrl)', () => {
+      spyOn(service, 'clearTokens');
+      spyOn(store, 'dispatch');
+
+      service.logout();
+
+      expect(authRedirect.goToLogin).not.toHaveBeenCalled();
     });
   });
 
