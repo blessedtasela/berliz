@@ -80,7 +80,7 @@ export class HeroSectionComponent implements OnInit, AfterViewInit {
     this.stats = [
       { id: 1, name: "Partners", iconUrl: "globe", value: 65, counterValue: 0 },
       { id: 2, name: "Centers", iconUrl: "map-pin", value: 23, counterValue: 0 },
-      { id: 3, name: "Members", iconUrl: "users", value: 400, counterValue: 0 },
+      { id: 3, name: "Users", iconUrl: "users", value: 400, counterValue: 0 },
     ]
 
     this.heroes = [
@@ -118,9 +118,10 @@ export class HeroSectionComponent implements OnInit, AfterViewInit {
       .subscribe((response: any) => {
         this.centerValue = response.centers;
         this.partnerValue = response.partners;
-        // GN-62: `users` is every account; a Member is a User<->Center relationship, a much
-        // smaller, different number -- `members` is its own field on this response now.
-        this.memberValue = response.members;
+        // Owner's call (Dec 2026): show the total user count on the home hero, not the much
+        // smaller real-member (User<->Center relationship) count GN-62 introduced -- the tile
+        // label below is "Users" to match, so this doesn't reintroduce GN-62's mismatch.
+        this.memberValue = response.users;
 
         const partners = this.stats.find(stat => stat.id === 1);
         if (partners) {

@@ -53,17 +53,19 @@ describe('HeroSectionComponent', () => {
   });
 
   /**
-   * GN-62: this tile used to read `response.users` (every account, 49) and label it "Members" --
-   * a real Member is a User<->Center relationship (2), a different, smaller number, now its own
-   * field on the response.
+   * Owner's call (Dec 2026, reversing GN-62's tile choice): the home hero's third stat shows the
+   * total user count, labeled "Users" -- not the much smaller real-member (User<->Center
+   * relationship) count GN-62 introduced. Labeling it "Users" here is what keeps this from
+   * reintroducing GN-62's original mismatch (a small real count under a "Members" label implying
+   * everyone).
    */
-  it('"Members" reads the real member count, not the total user count (GN-62)', () => {
+  it('"Users" reads the total user count, not the smaller real-member count', () => {
     const dashboardService = TestBed.inject(DashboardService) as jasmine.SpyObj<DashboardService>;
     (dashboardService.getBerlizDetails as jasmine.Spy).and.returnValue(of({ centers: 2, partners: 11, users: 49, members: 2 }));
 
     component.getBerlizDetails();
 
-    expect(component.memberValue).toBe(2);
+    expect(component.memberValue).toBe(49);
   });
 
   // Regression: the 9 MB background loop used to download for every visitor the moment the landing page opened.
