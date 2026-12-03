@@ -14,9 +14,10 @@ import { UserService } from 'src/app/services/user.service';
 describe('SignupModalComponent', () => {
   let component: SignupModalComponent;
   let fixture: ComponentFixture<SignupModalComponent>;
+  let userServiceSpy: jasmine.SpyObj<UserService>;
 
   beforeEach(() => {
-    const userServiceSpy = jasmine.createSpyObj('UserService', ['signup', 'setSignupFormIndex']);
+    userServiceSpy = jasmine.createSpyObj('UserService', ['signup', 'setSignupFormIndex']);
     const countryServiceSpy = jasmine.createSpyObj('CountryService', ['getCountries']);
     countryServiceSpy.getCountries.and.returnValue(of([]));
     const routerSpy = jasmine.createSpyObj('Router', ['navigate']);
@@ -44,5 +45,14 @@ describe('SignupModalComponent', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  // GN-55: submitForm() had no in-flight guard at all.
+  it('ignores a second submit while the first request is still in flight', () => {
+    component.submitting = true;
+
+    component.submitForm();
+
+    expect(userServiceSpy.signup).not.toHaveBeenCalled();
   });
 });

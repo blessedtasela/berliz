@@ -83,5 +83,18 @@ describe('AddCategoryModalComponent', () => {
 
       expect(snackbarSpy.openSnackBar).toHaveBeenCalledWith('A category named Calisthenics already exists', 'error');
     });
+
+    // GN-55: addCategory() had no in-flight guard at all -- a double-click fired two identical
+    // POSTs and could create the category twice.
+    it('ignores a second call while the first request is still in flight', () => {
+      fillValidFields();
+      component.photoRequest = { id: 0, strapiId: 1, photoUrl: 'x', name: 'x', mimeType: 'image/jpeg', byteSize: 1, ownerId: 0 } as any;
+      categoryServiceSpy.addCategory.and.returnValue(of({ message: 'Discipline added: Calisthenics' }) as any);
+      component.submitting = true;
+
+      component.addCategory();
+
+      expect(categoryServiceSpy.addCategory).not.toHaveBeenCalled();
+    });
   });
 });

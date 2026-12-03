@@ -142,10 +142,10 @@
                        hover:bg-gray-50 dark:hover:bg-gray-800 active:scale-[0.98] transition">
                 Clear
             </button>
-            <button type="submit" (click)="addCategory()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-red-600 text-white
-                       hover:bg-red-700 active:scale-[0.98] transition flex items-center gap-2">
-                <i-feather name="check" style="width:13px;height:13px;"></i-feather>
-                Add category
+            <button type="submit" (click)="addCategory()" [disabled]="submitting" class="px-4 py-2 rounded-xl text-xs font-semibold bg-red-600 text-white
+                       hover:bg-red-700 active:scale-[0.98] transition flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
+                <i-feather [name]="submitting ? 'loader' : 'check'" style="width:13px;height:13px;"></i-feather>
+                {{ submitting ? 'Adding…' : 'Add category' }}
             </button>
         </div>
 

@@ -33,6 +33,10 @@ export class SignupComponent {
   responseMessage: string = '';
   /** Inline error shown above the Back/Create account buttons (failed sign-up, incomplete form). */
   submitError: string | null = null;
+  /** GN-55: submitForm() had no in-flight guard of its own -- it relied entirely on the
+   *  ngx-ui-loader overlay to keep a double-click from double-submitting, which doesn't cover a
+   *  second Enter-key press or a slow first frame before the overlay paints. */
+  submitting = false;
   selectedImage: File | null = null;
   imagePreview: string = '';
   @ViewChild(LocationFormComponent) locationFormComponent!: LocationFormComponent;
@@ -205,6 +209,8 @@ export class SignupComponent {
   }
 
   submitForm(): void {
+    if (this.submitting) return;
+
     this.submitError = null;
     if (this.signupForm.invalid) {
       this.invalidForm = true;
@@ -213,6 +219,7 @@ export class SignupComponent {
       return;
     }
 
+    this.submitting = true;
     this.ngxService.start();
     const data = new FormData();
     Object.keys(this.signupForm.controls).forEach(key => {
@@ -247,11 +254,13 @@ export class SignupComponent {
           // until they enter the code Berliz just emailed them).
           this.router.navigate(['/login/activate-account'], { queryParams: { email } });
           this.ngxService.stop();
+          this.submitting = false;
         },
         err => {
           this.responseMessage = err.error?.message || genericError;
           this.submitError = this.responseMessage;
           this.ngxService.stop();
+          this.submitting = false;
         }
       );
     });

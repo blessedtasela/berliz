@@ -126,6 +126,20 @@ describe('SignupComponent', () => {
     component.submitForm();
     await fixture.whenStable();
     expect(component.submitError).toBe('Signup failed');
+    // GN-55: submitting must reset on failure too, or a real retry after a fixed error would be
+    // silently ignored forever.
+    expect(component.submitting).toBeFalse();
+  });
+
+  // GN-55: submitForm() had no in-flight guard of its own -- it relied entirely on the
+  // ngx-ui-loader overlay, which doesn't cover a second Enter-key press before the overlay paints.
+  it('ignores a second submit while the first request is still in flight', () => {
+    component.signupForm.setValue(validSignupFormValue);
+    component.submitting = true;
+
+    component.submitForm();
+
+    expect(userServiceMock.signup).not.toHaveBeenCalled();
   });
 
   // Cutting the 13-required-field flow down to the essentials: a profile

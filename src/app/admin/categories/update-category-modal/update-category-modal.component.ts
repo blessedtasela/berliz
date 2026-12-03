@@ -34,6 +34,9 @@ export class UpdateCategoryModalComponent {
   previewUrl: string | null = null;
   photoRequest: PhotoResponse | null = null;
   uploadingPhoto: boolean = false;
+  /** GN-55: updateCategory() had no in-flight guard at all -- a double-click (or a slow network
+   *  response) could fire two identical PUTs back to back. */
+  submitting: boolean = false;
   imageChangedEvent: any = null;
   croppedImageBlob: Blob | null = null;
   showCropper: boolean = false;
@@ -162,12 +165,15 @@ export class UpdateCategoryModalComponent {
   }
 
   updateCategory(): void {
+    if (this.submitting) return;
+
     this.ngxService.start();
     if (this.updateCategoryForm.invalid) {
       this.invalidForm = true
       this.responseMessage = "Invalid form"
       this.ngxService.stop();
     } else {
+      this.submitting = true;
       // Get the selected tagIds values as an array
       const selectedTagIds = this.updateCategoryForm.value.tagIds
 
@@ -180,6 +186,7 @@ export class UpdateCategoryModalComponent {
       };
       this.categoryService.updateCategory(formData)
         .subscribe((response: any) => {
+          this.submitting = false;
           this.onUpdateCategoryEmit.emit();
           this.updateCategoryForm.reset();
           this.invalidForm = false;
@@ -188,6 +195,7 @@ export class UpdateCategoryModalComponent {
           this.snackbarService.openSnackBar(this.responseMessage, "");
           this.ngxService.stop();
         }, (error: any) => {
+          this.submitting = false;
           this.ngxService.stop();
           console.error("error");
           if (error.error?.message) {

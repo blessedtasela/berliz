@@ -14,9 +14,10 @@ import { SnackBarService } from 'src/app/services/snack-bar.service';
 describe('UpdateCategoryModalComponent', () => {
   let component: UpdateCategoryModalComponent;
   let fixture: ComponentFixture<UpdateCategoryModalComponent>;
+  let categoryServiceSpy: jasmine.SpyObj<CategoryService>;
 
   beforeEach(() => {
-    const categoryServiceSpy = jasmine.createSpyObj('CategoryService', ['updateCategory']);
+    categoryServiceSpy = jasmine.createSpyObj('CategoryService', ['updateCategory']);
     const tagServiceSpy = jasmine.createSpyObj('TagService', ['getActiveTags']);
     const dialogRefSpy = jasmine.createSpyObj('MatDialogRef', ['close']);
     const ngxServiceSpy = jasmine.createSpyObj('NgxUiLoaderService', ['start', 'stop']);
@@ -45,5 +46,15 @@ describe('UpdateCategoryModalComponent', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  // GN-55: updateCategory() had no in-flight guard at all -- a double-click fired two identical
+  // PUTs back to back.
+  it('ignores a second call while the first request is still in flight (GN-55)', () => {
+    component.submitting = true;
+
+    component.updateCategory();
+
+    expect(categoryServiceSpy.updateCategory).not.toHaveBeenCalled();
   });
 });

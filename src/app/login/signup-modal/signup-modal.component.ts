@@ -31,6 +31,8 @@ export class SignupModalComponent {
   /** Inline error shown above the Create Account button. */
   submitError: string | null = null;
   selectedImage: any;
+  /** GN-55: submitForm() had no in-flight guard at all. */
+  submitting: boolean = false;
 
   constructor(private fb: FormBuilder,
     private userService: UserService,
@@ -166,6 +168,8 @@ export class SignupModalComponent {
   }
 
   submitForm(): void {
+    if (this.submitting) return;
+
     this.submitError = null;
     this.ngxService.start();
     const requestData = new FormData();
@@ -190,11 +194,13 @@ export class SignupModalComponent {
       this.signupForm.markAllAsTouched();
       this.submitError = 'Some sign-up details are missing or invalid. Go back through each step and fix the highlighted fields.';
     } else {
+      this.submitting = true;
       // PY-32: best-effort -- a fingerprinting failure (very old browser, non-secure context) must never block signup.
       this.deviceFingerprint.get().then(fingerprint => {
         if (fingerprint) requestData.append('deviceFingerprint', fingerprint);
         this.userService.signup(requestData)
           .subscribe((response: any) => {
+            this.submitting = false;
             this.signupForm.reset();
             this.userService.setSignupFormIndex(0);
             this.invalidForm = false;
@@ -205,6 +211,7 @@ export class SignupModalComponent {
             this.onSignupEmit.emit();
           }
             , (error: any) => {
+              this.submitting = false;
               this.ngxService.stop();
               console.error("error");
               if (error.error?.message) {

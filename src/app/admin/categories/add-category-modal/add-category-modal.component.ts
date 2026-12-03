@@ -33,6 +33,9 @@ export class AddCategoryModalComponent implements OnInit {
   previewUrl: string | null = null;
   photoRequest: PhotoResponse | null = null;
   uploadingPhoto: boolean = false;
+  /** GN-55: addCategory() had no in-flight guard at all -- a double-click (or a slow network
+   *  response) could fire two identical POSTs and create the category twice. */
+  submitting: boolean = false;
   imageChangedEvent: any = null;
   croppedImageBlob: Blob | null = null;
   showCropper: boolean = false;
@@ -175,6 +178,8 @@ export class AddCategoryModalComponent implements OnInit {
   }
 
   addCategory(): void {
+    if (this.submitting) return;
+
     this.ngxService.start();
     if (this.addCategoryForm.invalid || !this.photoRequest) {
       this.invalidForm = true
@@ -182,6 +187,7 @@ export class AddCategoryModalComponent implements OnInit {
       this.snackbarService.openSnackBar(this.responseMessage, "error");
       this.ngxService.stop();
     } else {
+      this.submitting = true;
       // Get the selected tagIds values as an array
       const selectedTagIds = this.addCategoryForm.value.tagIds.map((tag: any) => tag.tagIds);
       const tagIdsString = selectedTagIds.join(',');
@@ -193,6 +199,7 @@ export class AddCategoryModalComponent implements OnInit {
       };
       this.categoryService.addCategory(formData)
         .subscribe((response: any) => {
+          this.submitting = false;
           this.onAddCategoryEmit.emit();
           this.addCategoryForm.reset();
           this.invalidForm = false;
@@ -201,6 +208,7 @@ export class AddCategoryModalComponent implements OnInit {
           this.snackbarService.openSnackBar(this.responseMessage, "");
           this.ngxService.stop();
         }, (error: any) => {
+          this.submitting = false;
           this.ngxService.stop();
           console.error("error");
           if (error.error?.message) {
