@@ -65,6 +65,25 @@ describe('NavigationBarComponent', () => {
     expect(row).withContext('the signed-in icon row (Home/bell/account) should render with justify-end').not.toBeNull();
   });
 
+  // GN-98: the nav only ever offered "Login" -- a visitor with no account yet had no obvious way in.
+  it('shows a Sign up link alongside Login when logged out (GN-98)', () => {
+    authServiceSpy.isAuthenticated.and.returnValue(false);
+    fixture.detectChanges();
+
+    const links: HTMLAnchorElement[] = Array.from(fixture.nativeElement.querySelectorAll('a'));
+    const signUpLink = links.find(a => a.textContent?.trim() === 'Sign up');
+    expect(signUpLink).withContext('expected a "Sign up" nav link').not.toBeUndefined();
+  });
+
+  it('does not show a Sign up link when already signed in (GN-98)', () => {
+    authServiceSpy.isAuthenticated.and.returnValue(true);
+    fixture.detectChanges();
+
+    const links: HTMLAnchorElement[] = Array.from(fixture.nativeElement.querySelectorAll('a'));
+    const signUpLink = links.find(a => a.textContent?.trim() === 'Sign up');
+    expect(signUpLink).toBeUndefined();
+  });
+
   it('toggles the notification dropdown open and closed', () => {
     authServiceSpy.isAuthenticated.and.returnValue(true);
     fixture.detectChanges();

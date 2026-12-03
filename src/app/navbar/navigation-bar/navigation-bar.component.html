@@ -34,7 +34,16 @@
                 </a>
             </li>
 
+            <!-- GN-98: the nav only ever offered "Login" -- a visitor who doesn't already have
+                 an account had no obvious way in from here. -->
             <li class="py-0.5 lg:py-0 lg:ml-3" *ngIf="!getUser()">
+                <a [routerLink]="['/sign-up']" class="block px-3.5 py-2 rounded-xl text-sm font-medium text-gray-400
+                 hover:bg-white/5 hover:text-white transition whitespace-nowrap">
+                    Sign up
+                </a>
+            </li>
+
+            <li class="py-0.5 lg:py-0 lg:ml-1" *ngIf="!getUser()">
                 <a [routerLink]="['/login']" class="block px-4 py-2 rounded-xl text-sm font-semibold
                  bg-red-600 text-white shadow-[0_2px_10px_rgba(220,38,38,0.35)] hover:bg-red-700 hover:shadow-[0_4px_16px_rgba(220,38,38,0.5)] active:scale-[0.98]
                  transition whitespace-nowrap">
