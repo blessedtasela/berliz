@@ -126,9 +126,28 @@ export class SignupComponent {
     );
   }
 
+  /** The fields each step's own banner/per-field messages depend on (`.dirty`/`.touched` checks
+   *  in the template) -- step 1 (location) has no required fields, so there's nothing to mark. */
+  private static readonly STEP_FIELDS: Record<number, string[]> = {
+    0: ['firstname', 'lastname', 'gender', 'dob', 'profilePhoto'],
+    2: ['email', 'password', 'confirmPassword', 'agreeToTerms'],
+  };
+
   handleNextOrSubmit(): void {
     this.invalidForm = !this.isStepValid(this.formIndex);
-    if (this.invalidForm) return;
+    if (this.invalidForm) {
+      // GN-99: Next used to be [disabled] on validity, which made it do nothing at all for a
+      // visitor who hadn't touched the invalid field yet -- a disabled button fires neither
+      // click nor submit, so the per-field errors and the "complete all fields" banner (both
+      // already built) never had a chance to appear. Marking every field in this step
+      // touched+dirty here is what actually makes them show up now that the button stays live.
+      (SignupComponent.STEP_FIELDS[this.formIndex] ?? []).forEach(name => {
+        const control = this.f(name);
+        control.markAsDirty();
+        control.markAsTouched();
+      });
+      return;
+    }
 
     if (this.formIndex < 2) {
       this.formIndex++;

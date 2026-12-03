@@ -21,7 +21,7 @@ describe('SignupComponent', () => {
   let routerMock: jasmine.SpyObj<Router>;
 
   beforeEach(() => {
-    userServiceMock = jasmine.createSpyObj('UserService', ['signup', 'setLoginFormIndex']);
+    userServiceMock = jasmine.createSpyObj('UserService', ['signup', 'setLoginFormIndex', 'setSignupFormIndex']);
     countryServiceMock = jasmine.createSpyObj('CountryService', ['getCountriesData']);
     snackBarServiceMock = jasmine.createSpyObj('SnackBarService', ['openSnackBar']);
     ngxUiLoaderServiceMock = jasmine.createSpyObj('NgxUiLoaderService', ['start', 'stop']);
@@ -200,6 +200,36 @@ describe('SignupComponent', () => {
 
       const sentFormData = userServiceMock.signup.calls.mostRecent().args[0] as FormData;
       expect(sentFormData.get('profilePhoto')).toBe(photo);
+    });
+  });
+
+  // GN-99: the Next button used to be [disabled] on step validity, which meant a visitor who
+  // hadn't touched the invalid field yet could never click it at all -- no banner, no per-field
+  // error, nothing. The button now stays clickable and handleNextOrSubmit() itself is what
+  // surfaces the existing error UI.
+  describe('surfacing errors on an incomplete step (GN-99)', () => {
+    it('does not advance and marks every step-0 field touched+dirty when step 0 is incomplete', () => {
+      expect(component.formIndex).toBe(0);
+
+      component.handleNextOrSubmit();
+
+      expect(component.formIndex).toBe(0);
+      expect(component.invalidForm).toBeTrue();
+      expect(component.f('dob').dirty).toBeTrue();
+      expect(component.f('dob').touched).toBeTrue();
+      expect(component.f('firstname').dirty).toBeTrue();
+      expect(component.f('gender').dirty).toBeTrue();
+    });
+
+    it('advances to step 1 once step 0 is actually complete', () => {
+      component.signupForm.patchValue({
+        firstname: 'John', lastname: 'Doe', gender: 'Male', dob: '1990-01-01', profilePhoto: '',
+      });
+
+      component.handleNextOrSubmit();
+
+      expect(component.formIndex).toBe(1);
+      expect(component.invalidForm).toBeFalse();
     });
   });
 
